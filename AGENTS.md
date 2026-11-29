@@ -41,7 +41,7 @@ Development happens on a Linux box. Simulator builds, tests and screenshots run 
 
 Prefer committing straight to main, merge parallel work like a zipper on new projects
 
-TestFlight's public link gets the `beta` branch, a commit of main: Xcode Cloud builds every push to it (`ci_scripts/`, without private API). Bassim moves beta when he wants; when he hasn't for 24 hours and main has moved, a new beta is cut from main's latest by hex's `iikb-beta-cut` schedule (`schedules.json` in hex), which writes the testers' note to main first. `.github/workflows/beta.yml` only tags the commit beta left as `beta-prev`, so Xcode Cloud can refuse a beta that repeats the last one's note. The note is `TestFlight/WhatToTest.en-US.txt`; iikb's description there is `TestFlight/Description.en-US.txt`, which nothing sends to App Store Connect, so a change to it goes there by hand.
+TestFlight's public link gets the `beta` branch, a commit of main: Xcode Cloud builds every push to it (`ci_scripts/`, without private API). Bassim moves beta when he wants; when he hasn't for 24 hours and main has a change with a `Changelog:` line since, `scripts/beta-cut` (the server's `iikb-beta-cut` timer, dotfiles) has Claude write the testers' note, puts it on main through the public reviewer and moves beta to it. `.github/workflows/beta.yml` only tags the commit beta left as `beta-prev`, so Xcode Cloud can refuse a beta that repeats the last one's note. The note is `TestFlight/WhatToTest.en-US.txt`; iikb's description there is `TestFlight/Description.en-US.txt`, which nothing sends to App Store Connect, so a change to it goes there by hand.
 
 ```sh
 scripts/ci scripts/build                        # xcodegen and a build for the simulator, on GitHub's Mac

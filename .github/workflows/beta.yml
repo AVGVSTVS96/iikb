@@ -1,6 +1,6 @@
 # beta is the commit of main that goes to TestFlight: Xcode Cloud builds every push to it (ci_scripts/).
 # Each move of beta tags the commit it left as beta-prev; TestFlight/WhatToTest.en-US.txt is the testers' note.
-# hex cuts a beta from main, with its note, when beta has sat 24 hours behind main.
+# scripts/beta-cut cuts one from main, with its note, when beta has sat 24 hours behind main.
 name: beta
 on:
   push:
