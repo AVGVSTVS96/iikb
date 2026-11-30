@@ -24,7 +24,7 @@ private struct ModelSettings: View {
         Box(
             header: "Voice Model",
             footer:
-                "Everything you say is written down on this \(ThisDevice.name) and never leaves it. What you dictate while a Parakeet gets ready is written once it’s ready, in the order you said it."
+                "Everything you say is written down on this \(ThisDevice.name), never sent off it to be written. What you dictate while a Parakeet gets ready is written once it’s ready, in the order you said it."
         ) {
             ForEach([SpeechModel.v3, .ultra, .apple], id: \.self) { choice in
                 ChoiceRow(title: choice.title, detail: choice.detail, picked: choice == voice.model) {
