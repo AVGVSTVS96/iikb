@@ -1,6 +1,6 @@
 # scripts
 
-The everyday commands are in the root AGENTS.md, "Build and test"; the rest are below, then how the bigger ones work.
+The everyday commands are in the root AGENTS.md, "Working here"; the rest are below, then how the bigger ones work.
 
 ```sh
 scripts/ci 'scripts/sim all v7'                 # screenshots: system vs iikb, light and dark, every iPhone shape and 4 iPads (-iikbOrientation landscape after the tag turns them)
@@ -156,7 +156,7 @@ Its runs:
 - `swipeTune` fits `Swipe.Scoring` on the validation split, or with `SWIPE_TUNE=languages` on every other swipe-5 swipe in another language, then scores the rest.
 - `languages` (not part of a full run, since it downloads the published word lists the manifest names into `build/languages/`) types each other language's 500 phrases (`phrases.<id>.txt`, Common Voice's CC0 sentences) on its own layout with its own words and no next-word network, each language in its own process (about 25 minutes, all six at once). A letter no key shows is tapped on the key it's under, and an apostrophe a layout has no key for goes untyped. It's diffed against eval.expected's `EVAL language` lines alone.
 
-It runs a Release build (the decoder is slow in Debug), here on Linux in a package of KeyboardCore, the word lists and `Evaluation` alone, each test in a process of its own, which gives the same numbers as the Mac; only the baseline needs `UITextChecker`, so its lines are scored on a Mac (`scripts/ci scripts/eval`). A full run is diffed against `scripts/eval.expected` (the root AGENTS.md's rule table says what a change that moves the numbers owes), here and on each push to main that changes what it scores (`.github/workflows/eval.yml`, on GitHub's Linux, without the baseline).
+It runs a Release build (the decoder is slow in Debug), here on Linux in a package of KeyboardCore, the word lists and `Evaluation` alone, each test in a process of its own, which gives the same numbers as the Mac; only the baseline needs `UITextChecker`, so its lines are scored on a Mac (`scripts/ci scripts/eval`). A full run is diffed against `scripts/eval.expected` (a change that moves the numbers must beat them and update `scripts/eval.expected` in the same commit), here and on each push to main that changes what it scores (`.github/workflows/eval.yml`, on GitHub's Linux, without the baseline).
 
 When the backup is on this box, a run here adds lines the diff leaves out, since they're private and move as he types: `latency user=phone` times keys and reads the memory's size with his typing memory and personal network, and `phone emoji` scores the bar's emoji against the ones he sent right after a word.
 
@@ -167,3 +167,19 @@ The check that notices a screen nobody meant to change (`.github/workflows/scree
 - `scripts/screens.py` compares each shot with the last run on main's, leaving those out by where each shot's outline (`<screen>.json`, every element's identifier, label and frame from `ParityShots`) puts them, and names what moved, resized or reads differently where a screen changed. The run's summary has the report; its `report` artifact has before | after | change pictures.
 - `scripts/screens-watch`, which `scripts/hooks/pre-push` starts here on a push to main, has a reviewer (Sonnet) look at each changed screen beside the commits since the run before, and sends Config/notify only what no commit says it changes.
 - `scripts/duoshots` does the same on the real iPhone Duo, for what the simulator can't show: the `iikb-duoshots` user service (dotfiles) follows hangar's log, and when hangar opens a build on the phone after a tap on Update, the phone is awake with what Bassim just installed, so the Mac launches iikb with its keyboard up (`-iikbFocus`), light and dark, and shoots the lit screen with `devicectl device capture screenshot`. The launch doesn't always win the screen (iOS can keep the app Bassim is using in front), so `scripts/duoshot-check.swift` reads each shot with Vision on the Mac and only one of iikb's Home with iikb's keyboard up is kept; otherwise Config/notify hears what the shot showed instead. Each shot is compared with the last build's in the same pose (folded or open, tall or wide), the reviewer weighs it against the commits between the two builds, ignoring the status bar, the bar's words and the caret, which change on a real phone, and Config/notify hears the rest. Shots stay in ~/.local/share/iikb/duo/<build>/. A build installed from the install link, or by hangar's Automatic installs, which open nothing, isn't shot, so while Automatic installs is on no build is.
+
+## Releases and devices
+
+```sh
+scripts/phone                    # main's last commit built, signed and put on the install link (--rebuild even when nothing changed)
+scripts/rollback                 # the build before the latest back on the link; run again to go forward. Revert the commit too
+scripts/clean                    # Clean's model on scripts/clean.txt; scripts/phone puts no build that fails it on the link
+scripts/backup <udid>            # the iPhone's iikb data to ~/.local/share/iikb/backup, never deleted
+scripts/restore <udid> [--at <time>|now] [name…]   # puts the backup back (docs/backup.md)
+scripts/public-review.ts [--all|--text <where>]     # the public reviewer the pre-push hook runs
+```
+
+- A push to main reaches the install link through hex's pipeline, which runs `scripts/phone` (with `--now` when a commit in the push is a `fix`). Only main's last commit reaches a device, or the build before it on a rollback Bassim asks for.
+- Builds made by Xcode take the team from `Config/Team.xcconfig` (not committed), which `scripts/sync` leaves in place on the Mac.
+- TestFlight's public link gets the `beta` branch, which Xcode Cloud builds on every push (`ci_scripts/`, no private API). When Bassim hasn't moved beta for 24 hours and main has a `Changelog:` change since, `scripts/beta-cut` writes the testers' note (`TestFlight/WhatToTest.en-US.txt`), puts it on main and moves beta. `.github/workflows/beta.yml` tags the commit beta left as `beta-prev`. `TestFlight/Description.en-US.txt` goes to App Store Connect by hand.
+- A `Changelog:` line shows on each platform whose files the commit changes: iPhone for `scripts/iphone-paths.txt`, Android for `android/`, KeyboardCore and KeyboardEnglish. `App/Settings/changelog.tsv` and `android/changelog.tsv` reword a commit's line or, with nothing after its hash, leave it out.
