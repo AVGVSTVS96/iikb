@@ -50,6 +50,11 @@ public final class MemoryStore {
     /// saving what hadn't changed.
     nonisolated(unsafe) private var stored: TypingMemory?
 
+    /// The memory as this process last read or saved it, with its version, kept on `queue`: every controller iOS keeps
+    /// alive holds the memory only while it's on screen (`letGo`), and the next one to appear takes this copy instead of
+    /// reading the file again while the file hasn't changed.
+    nonisolated(unsafe) private static var latest: (version: Version, memory: TypingMemory)?
+
     /// Reads and writes the file in turn, off the main thread: at 20,000 words each takes a tenth of a second.
     nonisolated package static let queue = DispatchQueue(label: "com.shahidy.iikb.memory", qos: .userInitiated)
 
@@ -68,7 +73,9 @@ public final class MemoryStore {
             var version = Version(modified: Self.modified, resets: resets)
             guard version != base, version != written else { return }
             var memory = TypingMemory()
-            if version.modified != nil {
+            if let latest = Self.latest, latest.version == version {
+                memory = latest.memory
+            } else if version.modified != nil {
                 guard case .value(var saved) = Self.file.read() else { return }
                 // A restored memory takes the token at once, so a reset made after this read lets it go.
                 if saved.resets == nil {
@@ -86,6 +93,7 @@ public final class MemoryStore {
                 memory.touches = touches
             }
             stored = memory
+            Self.latest = (version, memory)
             Task { @MainActor [version, memory] in
                 self.base = version
                 use(memory)
@@ -103,9 +111,18 @@ public final class MemoryStore {
             guard Self.file.save(Saved(resets: resets ?? 0, memory: memory)) else { return }
             stored = memory
             written = Version(modified: Self.modified, resets: resets)
+            if let written { Self.latest = (written, memory) }
             guard let touches, touches.save(memory.touches) else { return }
             notify_post(Self.touchesChanged)
         }
+    }
+
+    /// Forgets the memory this keyboard holds once it's off screen, after its last save, so a controller iOS keeps alive
+    /// behind its app costs little: the phone kept 31 of them at once, each holding the whole memory. It can't save
+    /// again until `refresh` hands it the memory anew.
+    package func letGo() {
+        base = nil
+        Self.queue.async { [self] in stored = nil }
     }
 
     private static let emoji = StoredFile<EmojiHistory>(

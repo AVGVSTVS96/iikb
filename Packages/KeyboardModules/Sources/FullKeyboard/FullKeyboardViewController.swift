@@ -622,6 +622,8 @@ open class FullKeyboardViewController: UIInputViewController {
         firstFrame.cancel()
         TouchTrace.shared.flush()
         saveMemory()
+        engine.corrector?.changeMemory { $0 = TypingMemory() }
+        memoryStore.letGo()
         saveTyping()
         keepLog()
         MemoryStore.save(engine.emojiHistory)
