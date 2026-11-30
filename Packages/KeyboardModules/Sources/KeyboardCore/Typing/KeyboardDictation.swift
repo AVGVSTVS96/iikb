@@ -58,10 +58,9 @@ public struct KeyboardDictation: Sendable {
         case setAside
     }
 
-    /// The pick: a Parakeet, Apple's, or an extension that provides voice.
-    public enum Model: Equatable, Sendable { case parakeet, apple, `extension` }
+    public enum Model: Equatable, Sendable { case parakeet, apple }
 
-    public enum Writer: Equatable, Sendable { case parakeet, apple, `extension`, app }
+    public enum Writer: Equatable, Sendable { case parakeet, apple, app }
 
     public enum Effect: Equatable, Sendable {
         case attach(Keyboard)
@@ -391,7 +390,6 @@ public struct KeyboardDictation: Sendable {
     public func writer(picked: Model, seconds: Double, room: Room) -> Writer {
         switch picked {
         case .apple: .apple
-        case .extension: .extension
         case .parakeet: parakeetWrites(seconds, room: room) ? .parakeet : .app
         }
     }

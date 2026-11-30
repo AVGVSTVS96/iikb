@@ -71,7 +71,7 @@ struct RecordingSection: View {
         if kept || transcript.mic != nil {
             Box(
                 footer: kept
-                    ? "iikb keeps the sound of each dictation on this \(ThisDevice.name), to play, share or transcribe again with \(VoiceModel.shared.writer.title)."
+                    ? "iikb keeps the sound of each dictation on this \(ThisDevice.name), so it can be sent or written again with \(VoiceModel.shared.model.title)."
                     : nil
             ) {
                 if let mic = transcript.mic { Fact(title: "Microphone", value: mic) }
@@ -86,7 +86,7 @@ struct RecordingSection: View {
                         title: writing
                             ? VoiceModel.shared.state == .ready
                                 ? "Transcribing Again…"
-                                : "Transcribing Again once \(VoiceModel.shared.writer.title) is ready…"
+                                : "Transcribing Again once \(VoiceModel.shared.model.title) is ready…"
                             : "Transcribe Again", symbol: "arrow.clockwise"
                     ) { Task { await write() } }
                     .disabled(writing)

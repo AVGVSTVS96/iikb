@@ -114,15 +114,11 @@ final class LocalDictation {
     }
 
     private static var canWrite: Bool {
-        picked != .parakeet || Transcriber.isDownloaded(.v3)
+        picked == .apple || Transcriber.isDownloaded(.v3)
     }
 
     private static var picked: KeyboardDictation.Model {
-        switch VoiceWriter.picked {
-        case .extension: .extension
-        case .model(.apple): .apple
-        case .model: .parakeet
-        }
+        SpeechModel.picked == .apple ? .apple : .parakeet
     }
 
     private static var micAllowed: Bool {
@@ -454,14 +450,14 @@ final class LocalDictation {
             return nil
         }
         let vocabulary = VocabularyFeed.read()
-        let written: (heard: String, model: String)
+        let written: (heard: String, model: SpeechModel)
         let room = KeyboardDictation.Room.now
         switch state.writer(picked: picked, seconds: take.seconds, room: room) {
         case .apple:
             do {
                 written = (
                     try await AppleSpeech.write(samples, vocabulary: vocabulary.terms.map(\.term), installs: false),
-                    SpeechModel.apple.title
+                    .apple
                 )
             } catch {
                 let unavailable = AppleSpeech.transcriberAvailable ? "" : " (SpeechTranscriber isn't available)"
@@ -473,30 +469,20 @@ final class LocalDictation {
         case .parakeet:
             guard let parakeet = await parakeet(for: take.seconds) else { return nil }
             do {
-                written = (try await parakeet.write(samples), SpeechModel.v3.title)
+                written = (try await parakeet.write(samples), .v3)
             } catch {
                 note("Parakeet couldn't write in the keyboard: \(error.localizedDescription)", failed: true)
-                return nil
-            }
-        case .extension:
-            guard case .extension(let picked) = VoiceWriter.picked else { return nil }
-            do {
-                written = (try await picked.write(samples, vocabulary: vocabulary.terms.map(\.term)), picked.name)
-            } catch {
-                note(
-                    "\(picked.name) couldn't write in the keyboard, so the dictation waits for the app: \(error.localizedDescription)",
-                    failed: true)
                 return nil
             }
         case .app:
             note("Parakeet can't write here, so the keyboard leaves it for the app: \(room.described)")
             return nil
         }
-        note("\(written.model) wrote \(String(format: "%.1f", take.seconds)) s in the keyboard")
+        note("\(written.model.title) wrote \(String(format: "%.1f", take.seconds)) s in the keyboard")
         return Written(
             made: Dictation.Made.Written(
                 text: take.style.typed(written.heard, edited: nil, vocabulary: vocabulary), heard: written.heard,
-                model: written.model),
+                model: written.model.title),
             plain: DictationWriting.plain(written.heard, vocabulary: vocabulary),
             sounded: KeyboardDictation.sounded(samples, sampleRate: Recording.format.sampleRate))
     }
