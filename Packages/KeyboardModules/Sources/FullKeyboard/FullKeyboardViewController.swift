@@ -288,12 +288,14 @@ open class FullKeyboardViewController: UIInputViewController {
     /// points back at it), so everything in it comes out here. Left in, every keyboard shown kept its whole tree,
     /// 2.7 MB each in the iOS 27.1 simulator, in a process iOS ends at 177 MB on the Duo (Nov 9).
     isolated deinit {
+        if isViewLoaded { KeyboardHealth.closed() }
         chats.stop()
         viewIfLoaded?.subviews.forEach { $0.removeFromSuperview() }
     }
 
     override open func viewDidLoad() {
         super.viewDidLoad()
+        KeyboardHealth.loaded()
         if hasFullAccess, SettingsStore.load(sharing: true).sessionLog {
             engine.log = SessionLog(build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")
         }
@@ -575,12 +577,14 @@ open class FullKeyboardViewController: UIInputViewController {
 
     override open func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        guard KeyboardHealth.firstToHear() else { return }
         localDictation.memoryWarning()
     }
 
     override open func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateHost()
+        KeyboardHealth.appeared(in: hostApp)
         syncWithDocument()
         fieldLines.check(app: hostApp, process: KeyboardHost.process(of: self), before: engine.text.before)
         firstFrame.next { [unowned self] in drewFirstFrame() }
