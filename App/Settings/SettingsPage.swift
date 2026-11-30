@@ -72,7 +72,7 @@ struct SettingsPage: View {
             case .feedback: ThisDevice.hasHaptics ? settings.haptics.title : settings.sound ? "On" : "Off"
             case .snippets: model.snippets.isEmpty ? "None" : model.snippets.count.formatted()
             case .quicklinks: model.quicklinks.isEmpty ? "None" : model.quicklinks.count.formatted()
-            case .voice: VoiceModel.shared.model.title
+            case .voice: VoiceModel.shared.writer.title
             case .writing: settings.dictationStyle.title
             case .dictionary: words == 1 ? "1 word" : "\(words.formatted()) words"
             case .extensions: model.extensions.isEmpty ? "None" : model.extensions.count.formatted()

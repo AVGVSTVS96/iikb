@@ -279,6 +279,7 @@ struct KeyboardDictationTests {
     @Test func parakeetLoadsAheadOnceYouveDictatedInTheKeyboard() {
         var dictation = KeyboardDictation()
         #expect(dictation.preload(picked: .apple, downloaded: true, dictatedBefore: true, room: Self.roomy).isEmpty)
+        #expect(dictation.preload(picked: .extension, downloaded: true, dictatedBefore: true, room: Self.roomy).isEmpty)
         #expect(dictation.preload(picked: .parakeet, downloaded: false, dictatedBefore: true, room: Self.roomy).isEmpty)
         #expect(dictation.preload(picked: .parakeet, downloaded: true, dictatedBefore: false, room: Self.roomy).isEmpty)
         let load = Self.preload(&dictation)
@@ -342,6 +343,7 @@ struct KeyboardDictationTests {
                 for seconds in [1.0, 30, 90] {
                     #expect(state.writer(picked: .parakeet, seconds: seconds, room: room) != .apple)
                     #expect(state.writer(picked: .apple, seconds: seconds, room: room) == .apple)
+                    #expect(state.writer(picked: .extension, seconds: seconds, room: room) == .extension)
                 }
             }
         }

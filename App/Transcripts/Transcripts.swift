@@ -295,7 +295,7 @@ struct Transcript: Codable, Identifiable, Hashable {
     /// Writes again with the picked Parakeet each dictation that `waitsForParakeet`, one at a time while nothing is being
     /// recorded or written, as iikb starts and after each dictation; `replace` keeps Apple's words.
     func rewriteApple() async {
-        guard VoiceModel.shared.model != .apple, !rewriting else { return }
+        guard VoiceModel.shared.writer != .model(.apple), !rewriting else { return }
         rewriting = true
         defer { rewriting = false }
         for transcript in all where transcript.waitsForParakeet && hasRecording(transcript.id) {

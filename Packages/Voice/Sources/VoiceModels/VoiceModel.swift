@@ -1,5 +1,6 @@
 import AVFoundation
 import FluidAudio
+import KeyboardStore
 import OSLog
 import Observation
 import UIKit
@@ -24,6 +25,8 @@ public enum ModelState: Equatable, Sendable {
     public static let shared = VoiceModel()
 
     public private(set) var model = SpeechModel.picked
+    /// What writes: `model`, or an extension that provides voice, which needs nothing got ready.
+    public private(set) var writer = VoiceWriter.picked
     public private(set) var state = ModelState.loading { didSet { if state != oldValue { onState?() } } }
     @ObservationIgnored public var onState: (() -> Void)?
     @ObservationIgnored private var parakeet: Task<Transcriber, any Error>?
@@ -41,22 +44,33 @@ public enum ModelState: Equatable, Sendable {
 
     /// Lets go of the model in use, so only one is ever in memory, and gets the new one ready.
     public func pick(_ model: SpeechModel) {
-        guard model != self.model else { return }
-        SpeechModel.picked = model
-        self.model = model
+        pick(.model(model))
+    }
+
+    /// Lets go of the model in use, and gets the new one ready; an extension needs nothing got ready.
+    public func pick(_ writer: VoiceWriter) {
+        guard writer != self.writer else { return }
+        VoiceWriter.picked = writer
+        self.writer = writer
+        if let model = writer.model { self.model = model }
         parakeet?.cancel()
         parakeet = nil
         prepare()
+    }
+
+    /// Reads the pick again, as when an extension it names was edited or removed in Settings.
+    public func reload() {
+        pick(VoiceWriter.picked)
     }
 
     /// The picked model and how far along it is, in a few words.
     public var status: String {
         switch state {
         case .downloading(let done):
-            "\(model.title), downloading \(done.formatted(.percent.precision(.fractionLength(0))))"
-        case .loading: "\(model.title), getting ready"
-        case .ready: "\(model.title), ready"
-        case .failed: "\(model.title) couldn’t load"
+            "\(writer.title), downloading \(done.formatted(.percent.precision(.fractionLength(0))))"
+        case .loading: "\(writer.title), getting ready"
+        case .ready: "\(writer.title), ready"
+        case .failed: "\(writer.title) couldn’t load"
         }
     }
 
@@ -75,7 +89,7 @@ public enum ModelState: Equatable, Sendable {
     /// Neural Engine; later ones read that from a cache. It asks iOS for time in the background to finish, since iOS suspends iikb there within seconds
     /// (once you're back in your app with the microphone off) and the compile with it.
     public func prepare() {
-        guard let load = model.loader else {
+        guard writer.model != nil, let load = model.loader else {
             state = .ready
             return
         }
@@ -128,14 +142,20 @@ public enum ModelState: Equatable, Sendable {
         }
         while true {
             prepare()
-            let model = model
+            let writer = writer
             do {
-                if let parakeet {
-                    return (try await parakeet.value.write(recording), model.title)
+                if case .extension(let picked) = writer {
+                    return (
+                        try await picked.write(recording, vocabulary: VocabularyFeed.read().terms.map(\.term)),
+                        writer.title
+                    )
                 }
-                return (try await AppleSpeech.write(recording), model.title)
+                if let parakeet {
+                    return (try await parakeet.value.write(recording), writer.title)
+                }
+                return (try await AppleSpeech.write(recording), writer.title)
             } catch {
-                guard self.model != model else { throw error }
+                guard self.writer != writer else { throw error }
             }
         }
     }
@@ -162,7 +182,9 @@ extension VoiceModel {
     /// Lets go of a Parakeet that loads again in a moment while nothing needs it: the microphone is off and nothing is
     /// being written, so it isn't held in memory between dictations.
     private func letGoIfIdle() {
-        guard !micIsOn, writes == 0, model.reloadsQuickly, state == .ready, parakeet != nil else { return }
+        guard !micIsOn, writes == 0, writer.model?.reloadsQuickly == true, state == .ready, parakeet != nil else {
+            return
+        }
         parakeet = nil
     }
 }

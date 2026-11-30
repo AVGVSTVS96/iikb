@@ -30,7 +30,7 @@ extension Source: Service {
 extension Extension: Service {
     static let noun = "Extension"
     static let about =
-        "An extension is a service you run whose chats open from the bar, to read them and write in them as you would in any field. With Full Access on, iikb asks it for its chats and sends it what you write there, nothing else you type."
+        "An extension is a service you run that adds chats to the keyboard’s bar, a voice to pick in Settings › Voice, or both. iikb sends it only what you write in its chats and, once you pick its voice, your dictations and Vocabulary. Nothing else you type."
     static var saved: [Extension] { SettingsModel.shared.extensions }
     static func save(_ service: Extension, replacing old: Extension?) {
         SettingsModel.shared.save(service, replacing: old)

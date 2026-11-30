@@ -32,7 +32,12 @@ public nonisolated enum Recording {
     }
 
     public static func write(_ samples: [Float], to url: URL) throws {
-        try (header(bytes: samples.count * 2) + pcm(samples)).write(to: url, options: .atomic)  // file: recording audio
+        try wav(samples).write(to: url, options: .atomic)  // file: recording audio
+    }
+
+    /// `samples` as a 16-bit WAV file's bytes.
+    public static func wav(_ samples: [Float]) -> Data {
+        header(bytes: samples.count * 2) + pcm(samples)
     }
 
     private static func header(bytes: Int) -> Data {

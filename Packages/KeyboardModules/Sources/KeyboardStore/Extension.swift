@@ -1,16 +1,70 @@
 import Foundation
 
-/// A service whose chats the keyboard opens from the bar, to read them and write in them (docs/extensions.md).
+/// A service you run that gives iikb what it says it provides: chats the keyboard opens from the bar, voice that writes
+/// down what you say, or both (docs/extensions.md).
 nonisolated public struct Extension: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var url: URL
     public var token: String?
+    /// What it said it provides when it was added or last asked; nil for one added before extensions said, which serves
+    /// chats alone.
+    public var provides: Provides?
     public var id: String { name + url.absoluteString }
 
+    /// Each capability's path under the extension's address, "" for its root.
+    public struct Provides: Codable, Hashable, Sendable {
+        public var chats: String?
+        public var voice: String?
+        public var hints: String?
+
+        public init(chats: String? = nil, voice: String? = nil, hints: String? = nil) {
+            self.chats = chats
+            self.voice = voice
+            self.hints = hints
+        }
+    }
+
     public init(name: String, url: URL, token: String? = nil) {
+        self.init(name: name, url: url, token: token, provides: nil)
+    }
+
+    public init(name: String, url: URL, token: String?, provides: Provides?) {
         self.name = name
         self.url = url
         self.token = token
+        self.provides = provides
+    }
+
+    /// Whether its chats open from the keyboard's menu.
+    public var hasChats: Bool { provides.map { $0.chats != nil } ?? true }
+
+    /// Where it writes down what you say, nil when it doesn't.
+    public var voiceURL: URL? { provides?.voice.map(at) }
+
+    private func at(_ path: String) -> URL { path.isEmpty ? url : url.appending(path: path) }
+
+    /// A request to `url` with its token.
+    public func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    /// What it answers at its root: its name and what it provides. One that lists chats without saying what it
+    /// provides serves chats alone, as extensions first did.
+    public func asked() async throws -> Provides {
+        let (data, response) = try await URLSession.shared.data(for: request(url))
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
+            throw URLError(.badServerResponse)
+        }
+        let root = try JSONDecoder().decode(Root.self, from: data)
+        return root.provides ?? Provides(chats: root.chats == nil ? nil : "")
+    }
+
+    private struct Root: Decodable {
+        var provides: Provides?
+        var chats: [Chat]?
+        struct Chat: Decodable {}
     }
 
     /// `iikb://extension?name=…&url=…&token=…`, the link an extension gives you to add it.
@@ -39,9 +93,17 @@ public enum ExtensionStore {
         SettingsStore.set(data, forKey: key)
     }
 
-    /// Adds `extension`, in place of one with the same name or address, since one address serves one list of chats.
+    /// Adds `extension`, in place of one with the same name or address, since one address serves one extension.
     public static func add(_ added: Extension) {
         save(load().filter { $0.name != added.name && $0.url != added.url } + [added])
+    }
+
+    /// The extensions whose chats open from the keyboard's menu.
+    public static func chats(sharing: Bool = true) -> [Extension] { load(sharing: sharing).filter(\.hasChats) }
+
+    /// The extensions that write down what you say.
+    public static func voices(sharing: Bool = true) -> [Extension] {
+        load(sharing: sharing).filter { $0.voiceURL != nil }
     }
 }
 

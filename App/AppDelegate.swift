@@ -260,13 +260,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let alert = UIAlertController(
             title: "Add “\(added.name)”?",
             message:
-                "With Allow Full Access on, its chats open from the keyboard’s bar, and what you write in them goes to \(added.url.host() ?? "it").",
+                "What you write in its chats, and your dictations and Vocabulary once you pick its voice in Settings › Voice, go to \(added.url.host() ?? "it"). The keyboard needs Allow Full Access for either.",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         let add = UIAlertAction(title: "Add", style: .default) { _ in
             ExtensionStore.add(added)
             SettingsModel.shared.reload()
+            SettingsModel.shared.askExtensions()
         }
         alert.addAction(add)
         alert.preferredAction = add

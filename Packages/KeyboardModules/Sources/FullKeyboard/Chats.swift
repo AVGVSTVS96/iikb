@@ -91,7 +91,7 @@ final class Chats {
     private var network: Task<Void, Never>?
 
     func reload() {
-        services = ExtensionStore.load()
+        services = ExtensionStore.chats()
         UnsentStore.prune()
         if list.isEmpty { restore() }
         deliver()

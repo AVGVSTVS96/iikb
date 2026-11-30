@@ -2,6 +2,7 @@ import KeyboardCore
 import KeyboardStore
 import KeyboardUI
 import SwiftUI
+import VoiceModels
 
 /// iikb drawn as these settings make it on the screen the app is on, at the width it's offered.
 struct KeyboardPreview: UIViewRepresentable {
@@ -118,9 +119,31 @@ struct TryPreview: View {
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { SettingsModel.shared.reload() }
+            MainActor.assumeIsolated {
+                SettingsModel.shared.reload()
+                SettingsModel.shared.askExtensions()
+            }
         }
         _ = SettingsStore.observe { SettingsModel.shared.reload() }
+    }
+
+    /// Asks each extension what it provides, keeping what one last said while it doesn't answer, so the keyboard's
+    /// menu shows only chats and the voice models list only voices.
+    func askExtensions() {
+        Task {
+            var said: [Extension.ID: Extension.Provides] = [:]
+            for service in ExtensionStore.load() {
+                if let provides = try? await service.asked() { said[service.id] = provides }
+            }
+            var extensions = ExtensionStore.load()
+            for index in extensions.indices {
+                if let provides = said[extensions[index].id] { extensions[index].provides = provides }
+            }
+            guard extensions != ExtensionStore.load() else { return }
+            ExtensionStore.save(extensions)
+            self.extensions = extensions
+            VoiceModel.shared.reload()
+        }
     }
 
     func reload() {
@@ -170,11 +193,13 @@ struct TryPreview: View {
         }
         ExtensionStore.save(extensions)
         self.extensions = extensions
+        askExtensions()
     }
 
     func delete(_ removed: Extension) {
         extensions.removeAll { $0 == removed }
         ExtensionStore.save(extensions)
+        VoiceModel.shared.reload()
     }
 
     func delete(_ offsets: IndexSet) {

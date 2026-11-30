@@ -24,13 +24,27 @@ private struct ModelSettings: View {
         Box(
             header: "Voice Model",
             footer:
-                "Everything you say is written down on this \(ThisDevice.name) and never leaves it. What you dictate while a Parakeet gets ready is written once it’s ready, in the order you said it."
+                voice.writer.model == nil
+                ? "What you say and your Vocabulary go to \(voice.writer.title) to be written down. A dictation it can’t write is kept and written into Transcripts when iikb next opens."
+                : "Everything you say is written down on this \(ThisDevice.name). What you dictate while a Parakeet gets ready is written once it’s ready, in the order you said it."
         ) {
             ForEach([SpeechModel.v3, .ultra, .apple], id: \.self) { choice in
-                ChoiceRow(title: choice.title, detail: choice.detail, picked: choice == voice.model) {
+                ChoiceRow(title: choice.title, detail: choice.detail, picked: voice.writer == .model(choice)) {
                     voice.pick(choice)
                 } extra: {
-                    if choice == voice.model { ModelProgress(state: voice.state) { voice.prepare() } }
+                    if voice.writer == .model(choice) { ModelProgress(state: voice.state) { voice.prepare() } }
+                }
+            }
+            ForEach(SettingsModel.shared.extensions.filter { $0.voiceURL != nil }) { service in
+                ChoiceRow(
+                    title: service.name,
+                    detail:
+                        "Your extension at \(service.url.host() ?? service.url.absoluteString)",
+                    picked: voice.writer == .extension(service)
+                ) {
+                    voice.pick(.extension(service))
+                } extra: {
+                    EmptyView()
                 }
             }
         }
