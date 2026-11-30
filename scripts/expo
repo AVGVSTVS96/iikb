@@ -1,0 +1,52 @@
+#!/bin/bash
+# iikb on Expo's cloud iOS simulators, from this Linux box: no Mac, no CI. The simulator build is made here with xtool.
+#   scripts/expo build            the simulator build, in build/expo/iikb-sim.tar.gz
+#   scripts/expo start [arg…]     uploads that build and starts a simulator with it, launched with the args; prints its link
+#   scripts/expo do <command…>    an agent-device command on the running simulator (agent-device help), e.g. screenshot x.png
+#   scripts/expo stop             stops the running simulator, which bills by the minute
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+eas() { (cd "$root/simulators" && bunx eas-cli@latest "$@"); }
+archive=$root/build/expo/iikb-sim.tar.gz
+case ${1:-} in
+build)
+  copy=${IIKB_SIM_COPY:-$HOME/Developer/iikb-sim}
+  mkdir -p "$copy" "$(dirname "$archive")"
+  rsync -rlp --checksum --delete --exclude .git --exclude /build --exclude .build --exclude /xtool --exclude /shots ./ "$copy/"
+  (cd "$copy" && xtool dev build --triple arm64-apple-ios-simulator)
+  sdk=$(basename "$(ls -d ~/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator[0-9]*.sdk | sort -V | tail -1)" .sdk)
+  /usr/bin/python3 - "$copy/xtool/iikb.app" "${sdk,,}" <<'PY'
+import glob, plistlib, sys
+for path in [f"{sys.argv[1]}/Info.plist"] + glob.glob(f"{sys.argv[1]}/PlugIns/*.appex/Info.plist"):
+    with open(path, "rb") as file:
+        info = plistlib.load(file)
+    info.update(DTPlatformName="iphonesimulator", DTSDKName=sys.argv[2], CFBundleSupportedPlatforms=["iPhoneSimulator"])
+    with open(path, "wb") as file:
+        plistlib.dump(info, file)
+PY
+  tar -czf "$archive" -C "$copy/xtool" iikb.app
+  echo "$archive"
+  ;;
+start)
+  shift
+  [ -f "$archive" ] || "$0" build
+  url=$(eas upload -p ios --build-path "$archive" --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')
+  args=()
+  for arg in "$@"; do args+=("--launch-arg=$arg"); done
+  eas simulator:start -p ios --build-id "${url##*/}" --name iikb --max-idle-time-minutes 15 \
+    --out-config-type dotenv "${args[@]}" --non-interactive
+  ;;
+do)
+  shift
+  eas simulator:exec bunx agent-device@latest "$@"
+  ;;
+stop)
+  id=$(sed -n "s/^EAS_SIMULATOR_SESSION_ID='\(.*\)'/\1/p" simulators/.env.eas-simulator)
+  eas simulator:stop --id "$id" --non-interactive
+  ;;
+*)
+  sed -n '2,7p' "$0"
+  exit 1
+  ;;
+esac

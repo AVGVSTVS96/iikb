@@ -375,7 +375,7 @@ private struct SideBarBack: ViewModifier {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Back", systemImage: "chevron.backward") { dismiss() }.labelStyle(.iconOnly)
                         }
-                        .axisBehavior(.verticalPreferred)
+                        .verticalPreferred()
                     }
             }
         } else {
@@ -621,5 +621,18 @@ struct Fact: View {
         }
         .row()
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension ToolbarContent {
+    /// `axisBehavior(.verticalPreferred)`, which only iOS 27.1's SDK has: the simulator's SDK here is 27.0, and its
+    /// SwiftUI is 8.0.84 where the iPhone's is 8.0.85.
+    @available(iOS 27.1, *)
+    fileprivate func verticalPreferred() -> some ToolbarContent {
+        #if canImport(SwiftUI, _version: 8.0.85)
+            axisBehavior(.verticalPreferred)
+        #else
+            self
+        #endif
     }
 }

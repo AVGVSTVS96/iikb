@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "iikb",
+    "slug": "iikb",
+    "ios": {
+      "bundleIdentifier": "com.shahidy.iikb"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0a1c282e-5e3c-454c-b132-721bc0c1a5f8"
+      }
+    }
+  }
+}

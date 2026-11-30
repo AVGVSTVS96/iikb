@@ -6,7 +6,7 @@ Each module has an AGENTS.md beside its code. Read it before you change that mod
 
 ## Working here
 
-- Development happens on this Linux box. The Mac work (simulator, UI tests, screenshots) runs on GitHub's Macs through `scripts/ci '<command>'`, never on Bassim's Mac.
+- Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: push checks, and the XCUITest suite until it runs on Expo.
 - Commit straight to main. A push to main puts the build on the install link by itself, and his phone may install it automatically. Never install on his devices yourself.
 - Prove a change with the `verify` skill (`.claude/skills/verify`).
 - If people would notice the change in the app or keyboard, add a `Changelog:` trailer: one short line.
@@ -17,7 +17,8 @@ scripts/coretest           # KeyboardCore's tests, here (~25 s)
 scripts/check              # builds everything for iPhone, here (a few minutes; one at a time)
 scripts/format             # swift format
 bun run check              # TypeScript: lint, format, types, tests
-scripts/ci scripts/verify  # simulator tests and screenshots on GitHub's Mac
+scripts/expo build && scripts/expo start -iikbFocus YES   # iikb on an Expo iOS simulator
+scripts/expo do screenshot /tmp/x.png                      # any agent-device command on it; then scripts/expo stop
 ```
 
 Every other script is described in scripts/AGENTS.md.

@@ -22,3 +22,4 @@ xcuserdata/
 node_modules/
 /brand/og/out/parts-*
 /brand/og/out/og-1200x630*
+simulators/.env.eas-simulator
