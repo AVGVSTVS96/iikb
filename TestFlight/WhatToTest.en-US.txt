@@ -1,3 +1,4 @@
+- Dictation through a long day: keep iikb as your keyboard while you switch between many apps for hours, then dictate. What you say should still be typed where you are.
 - Dictation with the mic off: turn off the mic switch at the top of Home, then tap the mic in the keyboard. It dictates by itself, without opening iikb, with your Writing Style and Dictionary, and lands in Transcripts. Try a whisper, a wired or USB mic, a notification mid-sentence, and tapping stop right as you finish, which no longer cuts off your last word.
 - Transcripts: play a dictation's recording from its transcript.
 - Emoji: the emoji key opens an emoji keyboard like Apple's, in the keys' place, with categories, ABC and delete.
