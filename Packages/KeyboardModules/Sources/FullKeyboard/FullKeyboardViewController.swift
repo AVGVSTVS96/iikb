@@ -9,10 +9,6 @@ open class FullKeyboardViewController: UIInputViewController {
     open var hapticsEnabled: Bool { hasFullAccess && engine.settings.haptics != .off }
 
     private let keyboardView = KeyboardView()
-    private var dictation = Dictation.Status()
-    private var micIsOn = false
-    /// How much the app has recorded of the dictation it's making, in seconds.
-    private var recorded: Double = 0
     private var observers: [Int32] = []
     /// Who this keyboard is to the app, new each time it appears: dictations you stop here are typed here.
     private var keyboard = UInt64.random(in: 1 ... .max)
@@ -24,11 +20,11 @@ open class FullKeyboardViewController: UIInputViewController {
     /// A newer build is on the install link (`InstallLink`), as last read when the keyboard appeared.
     private var updateOffered = false
     private let suggestionBar = SuggestionBar()
-    /// The record button in the bottom row, where Settings › Layout › Record Key puts it in the globe's place.
-    private let keyMic = MicButton()
-    /// Dictation in the keyboard itself while the app's microphone is off (`LocalDictation`): a tap on the mic
-    /// hears and writes down what you say without the app ever coming to the front.
-    private lazy var localDictation = LocalDictation(host: view)
+    /// Voice typing: the bar's mic, the Record Key and dictation (`VoiceExtension`).
+    private lazy var voice = VoiceExtension(surface: self, host: view)
+    /// The keyboard's features, each built on it through its `KeyboardSurface`, told of its life in this order.
+    private lazy var extensions: [KeyboardExtension] = [voice]
+    private var keyMic: MicButton { voice.button }
     /// Whether the keys' layout has the Record Key. While the keys are out of sight (a chat with the keys down, the
     /// menu, a panel in their place) the mic is the bar's, so there's always the one mic to tap.
     private var keyed = false
@@ -351,10 +347,10 @@ open class FullKeyboardViewController: UIInputViewController {
         }
         suggestionBar.onMic = { [unowned self] in
             feedback(.other)
-            toggleVoice()
+            voice.toggle()
         }
-        suggestionBar.onMicDown = { [unowned self] in armVoice() }
-        suggestionBar.onMicCancel = { [unowned self] in localDictation.disarm() }
+        suggestionBar.onMicDown = { [unowned self] in voice.arm() }
+        suggestionBar.onMicCancel = { [unowned self] in voice.disarm() }
         suggestionBar.onTool = { [unowned self] in open($0, backToMenu: hasMore) }
         suggestionBar.onSplit = { [unowned self] in
             feedback(.other)
@@ -389,7 +385,7 @@ open class FullKeyboardViewController: UIInputViewController {
         }
         suggestionBar.onCancel = { [unowned self] in
             feedback(.other)
-            if localDictation.isRecording { localDictation.cancel() } else { Dictation.send(.cancel) }
+            voice.cancel()
         }
         engine.defersSuggestions = true
         keyboardView.onEvent = { [unowned self] in handle($0) }
@@ -429,24 +425,6 @@ open class FullKeyboardViewController: UIInputViewController {
         keyMic.addAction(
             UIAction { [unowned self] _ in suggestionBar.onMicCancel() }, for: [.touchUpOutside, .touchCancel])
         keyboardView.micKey = keyMic
-        localDictation.onLevel = { [weak self] level, recorded in
-            guard let self else { return }
-            self.recorded = recorded
-            suggestionBar.hear(level, recorded: recorded)
-            keyMic.hear(level)
-        }
-        localDictation.onWritten = { [weak self] text, plain, id in
-            guard let self else { return }
-            engine.handle(.dictated(text, plain: plain, id: hostField.isPrivate ? nil : id.uuidString), in: document)
-            render()
-        }
-        localDictation.onStartFailure = { [weak self] in self?.openAppToDictate() }
-        localDictation.onNotice = { [weak self] message in
-            guard let self else { return }
-            notice = message
-            render()
-        }
-        localDictation.onChange = { [weak self] in self?.render() }
         keyboardView.advance = { [unowned self] step in HostText.width(of: engine.character(crossedBy: step)) }
         keyboardView.lineHeight = { [unowned self] in
             line == nil ? fieldLines.lineHeight ?? measuredField?.lineHeight : nil
@@ -546,18 +524,13 @@ open class FullKeyboardViewController: UIInputViewController {
                         guard let self, keyboard != self.keyboard else { return }
                         self.observers.forEach(Dictation.stopObserving)
                         self.observers = []
+                        self.extensions.forEach { $0.anotherAppeared() }
                     },
-                    Dictation.observe(.changed) { [weak self] in self?.dictationChanged() },
                     Dictation.observe(.photos) { [weak self] in self?.photosAnswered() },
-                    Dictation.observeLevel { [weak self] level, recorded in
-                        self?.recorded = recorded
-                        self?.suggestionBar.hear(level, recorded: recorded)
-                        self?.keyMic.hear(level)
-                    },
                 ]
                 Dictation.send(.appeared, from: keyboard)
-                dictationChanged()
             }
+            extensions.forEach { $0.willAppear() }
         }
         if hasFullAccess { sources.reload() }
         if hasFullAccess { chats.reload() }
@@ -578,7 +551,7 @@ open class FullKeyboardViewController: UIInputViewController {
     override open func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         guard KeyboardHealth.firstToHear() else { return }
-        localDictation.memoryWarning()
+        extensions.forEach { $0.memoryWarning() }
     }
 
     override open func viewDidAppear(_ animated: Bool) {
@@ -594,7 +567,7 @@ open class FullKeyboardViewController: UIInputViewController {
 
     private func drewFirstFrame() {
         if hapticsEnabled { haptics.start() }
-        if hasFullAccess, !Dictation.micIsOn { localDictation.prepare() }
+        extensions.forEach { $0.drewFirstFrame() }
         Task { [weak self] in
             guard let lexicon = await self?.requestSupplementaryLexicon() else { return }
             self?.engine.corrector?.learn(lexicon)
@@ -611,7 +584,7 @@ open class FullKeyboardViewController: UIInputViewController {
         leaveChat()
         engine.endSession()
         keepDictations()
-        localDictation.keyboardWillHide()
+        extensions.forEach { $0.willDisappear() }
         Dictation.keep(engine.takeDraft(), in: field)
         field = nil
         closePanels(in: document)
@@ -745,7 +718,7 @@ open class FullKeyboardViewController: UIInputViewController {
         if textDocumentProxy.field != field {
             field = textDocumentProxy.field
             engine.leaveField()
-            localDictation.appeared(in: field)
+            extensions.forEach { $0.fieldChanged(to: field) }
             if let kept = Dictation.takeDraft() {
                 if let field, kept.field == field {
                     engine.resume(kept.draft)
@@ -839,13 +812,6 @@ open class FullKeyboardViewController: UIInputViewController {
     /// on its screens (the only iPhones over 440pt on the short side) iikb always offers the next keyboard.
     private var showsGlobe: Bool {
         needsInputModeSwitchKey || (device == .phone && Duo.isDuo(short: min(screenSize.width, screenSize.height)))
-    }
-
-    private var mic: MicButton.Phase {
-        if localDictation.isRecording { return localDictation.hears ? .listening : .starting }
-        if dictation.listening { return .listening }
-        if !localDictation.writing.isEmpty || !dictation.writing.isEmpty { return .writing }
-        return micIsOn ? .on : .off
     }
 
     /// What a source sees: the field's text as the keyboard knows it, with Full Access, outside password and code fields.
@@ -963,10 +929,9 @@ open class FullKeyboardViewController: UIInputViewController {
         suggestionBar.update(paste: menuShown ? nil : engine.pasteOffer, theme: theme)
         placeMic()
         suggestionBar.update(
-            mic: mic, recorded: recorded,
-            saved: dictation.writing + localDictation.writing, waitingFor: dictation.waiting ?? localDictation.waiting,
+            mic: voice.phase, recorded: voice.recorded, saved: voice.writing, waitingFor: voice.waiting,
             notice: notice ?? hint, theme: theme)
-        keyMic.show(mic, theme: theme)
+        keyMic.show(voice.phase, theme: theme)
         var shown = metrics
         if inPlace {
             shown.toolbar.results = PanelView.results(
@@ -1227,14 +1192,13 @@ open class FullKeyboardViewController: UIInputViewController {
 
     @objc private func hostLeft() {
         hostAway = true
-        localDictation.keyboardWillHide()
+        extensions.forEach { $0.hostLeft() }
     }
 
     @objc private func hostCameBack() {
         hostAway = false
         guard appeared else { return }
-        localDictation.appeared(in: field)
-        if hasFullAccess, !Dictation.micIsOn { localDictation.prepare() }
+        extensions.forEach { $0.hostCameBack(in: field) }
     }
 
     /// While the space bar trackpad is held the bar keeps what it showed, as Apple's does, and ranks once it's let go.
@@ -1288,7 +1252,7 @@ open class FullKeyboardViewController: UIInputViewController {
         case .trigger(let key) where key.action == .nextKeyboard:
             return advanceToNextInputMode()
         case .trigger(let key) where key.action == .dictate:
-            return toggleVoice()
+            return voice.toggle()
         case .trigger(let key)
         where key.action == .return && keysUp && line == nil && engine.panel != nil && engine.panel != .form:
             return lowerKeys()
@@ -1421,54 +1385,9 @@ open class FullKeyboardViewController: UIInputViewController {
         render()
     }
 
-    /// Stops a dictation in progress, so what was heard is typed. Otherwise starts one, even while the last is
-    /// still being written: in place while the app keeps the microphone on, and in the keyboard itself while it's
-    /// off (`LocalDictation`), in the Writing Style picked for this app. Only a tap the keyboard can't hear or write
-    /// (the app not yet given the microphone or Parakeet, a capture that won't start) opens the app. A chat keeps its
-    /// keys as they were, up or down, while what you say lands in its box.
-    private func toggleVoice() {
-        guard hasFullAccess else {
-            notice = "Voice needs Allow Full Access in Settings › Apps › iikb › Keyboards"
-            return render()
-        }
-        updateHost()
-        menuOpen = false
-        Dictation.host = hostApp
-        if localDictation.isRecording { return localDictation.stop() }
-        if dictation.listening { return Dictation.send(.finish, from: keyboard) }
-        notice = nil
-        micIsOn = Dictation.micIsOn
-        if micIsOn {
-            localDictation.disarm()
-            return Dictation.send(.start)
-        }
-        localDictation.start(for: hostApp, style: engine.settings.dictation(in: hostApp))
-        render()
-    }
-
-    /// A finger came down on the mic: the keyboard starts hearing for a dictation it would make itself, so the first
-    /// word isn't lost while the touch becomes a tap.
-    private func armVoice() {
-        guard hasFullAccess, !localDictation.isRecording, !dictation.listening, !Dictation.micIsOn else { return }
-        updateHost()
-        localDictation.arm(for: hostApp, style: engine.settings.dictation(in: hostApp))
-    }
-
-    /// Opens the app to dictate, for a tap the keyboard couldn't hear or write itself: only from a host it can bring
-    /// you back to, never from one that leaving would close; from one it can't, it says the mic must be turned on in
-    /// iikb first.
-    private func openAppToDictate() {
-        guard KeyboardHost.returns(to: hostApp, apps: engine.corrector?.memory.apps.map { Array($0.keys) } ?? []) else {
-            notice = "Turn on the mic in iikb first"
-            return render()
-        }
-        render()
-        open(Dictation.Request(host: hostApp).url)
-    }
-
     /// Opens a link from the keyboard. Apps can't be opened from a keyboard through public API, so this goes through
     /// the responder chain to the host's UIApplication, as voice keyboards do.
-    private func open(_ url: URL) {
+    func open(_ url: URL) {
         var responder: UIResponder? = self
         while let next = responder {
             if let application = next as? UIApplication { return application.open(url) }
@@ -1479,27 +1398,6 @@ open class FullKeyboardViewController: UIInputViewController {
     /// The app listened, or left notes: types what you said in this keyboard, once each, and says so when what you
     /// said in a keyboard that has since closed isn't typed here. A status without the app's microphone lock was left by
     /// an app that ended mid-dictation, so the mic starts a new one.
-    private func dictationChanged() {
-        var status = Dictation.status
-        micIsOn = Dictation.micIsOn
-        if !micIsOn { (status.listening, status.writing, status.waiting) = (false, [], nil) }
-        dictation = status
-        recorded = Dictation.level.recorded
-        let notes = Dictation.notes
-        for (file, note) in notes where Dictation.take(file) {
-            switch note {
-            case .heard(let text, let plain, let keyboard, let id) where keyboard == nil || keyboard == self.keyboard:
-                engine.handle(
-                    .dictated(text, plain: plain, id: hostField.isPrivate ? nil : id?.uuidString), in: document)
-            case .heard:
-                notice = "Saved to Transcripts"
-            case .notice(let notice):
-                self.notice = notice
-            }
-        }
-        render()
-    }
-
     private func startDeleteRepeat() {
         deleteRepeat = DeleteRepeat { [unowned self] words in
             if words { engine.deleteWord(in: document) } else { engine.perform(.delete, in: document) }
@@ -1527,5 +1425,42 @@ open class FullKeyboardViewController: UIInputViewController {
         case .delete: .deletion
         default: .other
         }
+    }
+}
+
+extension FullKeyboardViewController: KeyboardSurface {
+    var settings: KeyboardSettings { engine.settings }
+
+    func currentApp() -> String? {
+        updateHost()
+        return hostApp
+    }
+
+    var knownApps: [String] { engine.corrector?.memory.apps.map { Array($0.keys) } ?? [] }
+
+    var fieldIsPrivate: Bool { hostField.isPrivate }
+
+    var appearance: UInt64 { keyboard }
+
+    func type(_ event: KeyboardEvent) {
+        engine.handle(event, in: document)
+        render()
+    }
+
+    func say(_ notice: String?) {
+        self.notice = notice
+        render()
+    }
+
+    func hear(_ level: Float, recorded: Double) {
+        suggestionBar.hear(level, recorded: recorded)
+    }
+
+    func redraw() {
+        render()
+    }
+
+    func closeMenu() {
+        menuOpen = false
     }
 }
