@@ -43,6 +43,8 @@ public final class MemoryStore {
 
     /// The version this keyboard's memory was read from; none until its first read lands, or while the file can't be read.
     private var base: Version?
+    /// Counts each `letGo`, so a read that lands after the keyboard went away isn't handed to it.
+    private var generation = 0
     /// The version this keyboard last saved, kept on `queue`.
     nonisolated(unsafe) private var written: Version?
     /// The memory in the file as this keyboard last read or saved it, kept on `queue`: the keyboard saves each time it
@@ -68,6 +70,7 @@ public final class MemoryStore {
     /// app's keyboard saved, or after the app reset it. A file that's there but can't be read is never handed over.
     package func refresh(_ use: @escaping @MainActor (TypingMemory) -> Void) {
         let base = base
+        let generation = generation
         let resets = Self.resets
         Self.queue.async { [self] in
             var version = Version(modified: Self.modified, resets: resets)
@@ -95,6 +98,7 @@ public final class MemoryStore {
             stored = memory
             Self.latest = (version, memory)
             Task { @MainActor [version, memory] in
+                guard self.generation == generation else { return }
                 self.base = version
                 use(memory)
             }
@@ -122,7 +126,11 @@ public final class MemoryStore {
     /// again until `refresh` hands it the memory anew.
     package func letGo() {
         base = nil
-        Self.queue.async { [self] in stored = nil }
+        generation += 1
+        Self.queue.async { [self] in
+            stored = nil
+            written = nil
+        }
     }
 
     private static let emoji = StoredFile<EmojiHistory>(

@@ -58,7 +58,7 @@ enum KeyboardHost {
             guard let app else { return true }
             if let known = reopenable[app] { return known }
             let answer = app.hasPrefix("com.apple.") ? installed(app) ?? true : !isExtension(app, ofAny: apps)
-            reopenable[app] = answer
+            if !apps.isEmpty || app.hasPrefix("com.apple.") { reopenable[app] = answer }
             log.notice("\(app, privacy: .public) \(answer ? "can" : "can't", privacy: .public) be reopened")
             return answer
         }

@@ -103,6 +103,31 @@ struct MemoryStoreTests {
         #expect(read.touches.taps(for: "m", on: .standard) == 0, "with the key that held the NaN started over")
     }
 
+    @Test func aKeyboardThatLetGoGetsItsMemoryBackWhenItAppearsAgain() async throws {
+        try write(words: ["their"])
+        let keyboard = MemoryStore()
+        var memory = try #require(await refresh(keyboard))
+        memory.record("there", after: nil)
+        keyboard.save(memory, sharing: false)
+        keyboard.letGo()
+        #expect(await refresh(keyboard)?.counts.keys.sorted() == ["their", "there"], "what it saved comes back")
+        memory.record("they're", after: nil)
+        keyboard.save(memory, sharing: false)
+        #expect(try saved() == ["their", "there", "they're"], "and it saves again")
+    }
+
+    @Test func aReadThatLandsAfterTheKeyboardLetGoIsDropped() async throws {
+        try write(words: ["their"])
+        let keyboard = MemoryStore()
+        var handed: TypingMemory?
+        keyboard.refresh { handed = $0 }
+        keyboard.letGo()
+        await withCheckedContinuation { done in MemoryStore.queue.async { Task { @MainActor in done.resume() } } }
+        #expect(handed == nil, "a keyboard gone away isn't given the memory")
+        keyboard.save(TypingMemory(), sharing: false)
+        #expect(try saved() == ["their"], "nor can it save over it")
+    }
+
     private func refresh(_ keyboard: MemoryStore) async -> TypingMemory? {
         var memory: TypingMemory?
         keyboard.refresh { memory = $0 }
