@@ -2,6 +2,7 @@
 # iikb on Expo's cloud iOS simulators, from this Linux box: no Mac, no CI. The simulator build is made here with xtool.
 #   scripts/expo build            the simulator build, in build/expo/iikb-sim.tar.gz
 #   scripts/expo start [arg…]     uploads that build and starts a simulator with it, launched with the args; prints its link
+#   scripts/expo keyboard         turns iikb on in Settings, with Full Access, and reopens iikb with start's args, on iikb's keys
 #   scripts/expo do <command…>    an agent-device command on the running simulator (agent-device help), e.g. screenshot x.png
 #   scripts/expo stop             stops the running simulator, which bills by the minute
 set -euo pipefail
@@ -32,10 +33,42 @@ start)
   shift
   [ -f "$archive" ] || "$0" build
   url=$(eas upload -p ios --build-path "$archive" --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')
+  printf '%s\n' "$@" >"$root/build/expo/launch-args"
   args=()
   for arg in "$@"; do args+=("--launch-arg=$arg"); done
   eas simulator:start -p ios --build-id "${url##*/}" --name iikb --max-idle-time-minutes 15 \
     --out-config-type dotenv "${args[@]}" --non-interactive
+  ;;
+keyboard)
+  ad() { "$0" do "$@"; }
+  ad open com.apple.Preferences --relaunch
+  ad click 'label="General"' --settle
+  ad click 'label="Keyboard"' --settle
+  ad find "Keyboards, " click
+  ad wait 'label="Add New Keyboard"' 10000
+  added=
+  if ! ad is exists 'role=cell label="iikb"' 2>/dev/null; then
+    ad click 'label="Add New Keyboard"' --settle
+    ad click 'role=cell label="iikb"' --settle
+    added=1
+  fi
+  ad click 'role=cell label="iikb"' --settle
+  if ! ad is checked 'role=switch label="Allow Full Access"' 2>/dev/null; then
+    # WARNING: tapping the switch's element lands on its label; only a tap on the toggle itself flips it.
+    xy=$(ad snapshot --json | /usr/bin/python3 -c 'import json,sys
+text = sys.stdin.read()
+for n in json.loads(text[text.index("{"):])["data"]["nodes"]:
+    if n.get("type") == "Switch" and n.get("label") == "Allow Full Access":
+        r = n["rect"]; print(int(r["x"] + r["width"] - 30), int(r["y"] + r["height"] / 2)); break')
+    ad press $xy
+    ad click 'role=button label="Allow"' --settle
+    ad is checked 'role=switch label="Allow Full Access"'
+  fi
+  launch=()
+  while IFS= read -r arg; do [ -z "$arg" ] || launch+=("--launch-args=$arg"); done <"$root/build/expo/launch-args"
+  ad open com.shahidy.iikb --relaunch "${launch[@]}"
+  # WARNING: a field brings up the keyboard used last, and agent-device can't see inside iikb's, so the globe is pressed once, from Apple's.
+  if [ -n "$added" ] && ad wait 'label="Next keyboard"' 15000; then ad click 'label="Next keyboard"'; fi
   ;;
 do)
   shift
@@ -46,7 +79,7 @@ stop)
   eas simulator:stop --id "$id" --non-interactive
   ;;
 *)
-  sed -n '2,7p' "$0"
+  sed -n '2,8p' "$0"
   exit 1
   ;;
 esac

@@ -18,6 +18,7 @@ scripts/check              # builds everything for iPhone, here (a few minutes; 
 scripts/format             # swift format
 bun run check              # TypeScript: lint, format, types, tests
 scripts/expo build && scripts/expo start -iikbFocus YES   # iikb on an Expo iOS simulator
+scripts/expo keyboard                                     # turns iikb on there, with Full Access, and brings up its keys
 scripts/expo do screenshot /tmp/x.png                      # any agent-device command on it; then scripts/expo stop
 ```
 
