@@ -5,10 +5,11 @@
 #   scripts/expo keyboard         turns iikb on in Settings, with Full Access, and reopens iikb with start's args, on iikb's keys
 #   scripts/expo do <command…>    an agent-device command on the running simulator (agent-device help), e.g. screenshot x.png
 #   scripts/expo stop             stops the running simulator, which bills by the minute
+#   scripts/expo session <cmd…>   start, keyboard, then the command, and stop however it ends
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-eas() { (cd "$root/simulators" && bunx eas-cli@latest "$@"); }
+eas() { (cd "$root/simulators" && bunx eas-cli@27.11.0 "$@"); }
 archive=$root/build/expo/iikb-sim.tar.gz
 case ${1:-} in
 build)
@@ -46,11 +47,9 @@ keyboard)
   ad click 'label="Keyboard"' --settle
   ad find "Keyboards, " click
   ad wait 'label="Add New Keyboard"' 10000
-  added=
   if ! ad is exists 'role=cell label="iikb"' 2>/dev/null; then
     ad click 'label="Add New Keyboard"' --settle
     ad click 'role=cell label="iikb"' --settle
-    added=1
   fi
   ad click 'role=cell label="iikb"' --settle
   if ! ad is checked 'role=switch label="Allow Full Access"' 2>/dev/null; then
@@ -60,26 +59,34 @@ text = sys.stdin.read()
 for n in json.loads(text[text.index("{"):])["data"]["nodes"]:
     if n.get("type") == "Switch" and n.get("label") == "Allow Full Access":
         r = n["rect"]; print(int(r["x"] + r["width"] - 30), int(r["y"] + r["height"] / 2)); break')
-    ad press $xy
+    [ -n "$xy" ] || { echo "scripts/expo: no Allow Full Access switch on iikb's page" >&2; exit 1; }
+    ad press "${xy% *}" "${xy#* }"
     ad click 'role=button label="Allow"' --settle
     ad is checked 'role=switch label="Allow Full Access"'
   fi
   launch=()
   while IFS= read -r arg; do [ -z "$arg" ] || launch+=("--launch-args=$arg"); done <"$root/build/expo/launch-args"
   ad open com.shahidy.iikb --relaunch "${launch[@]}"
-  # WARNING: a field brings up the keyboard used last, and agent-device can't see inside iikb's, so the globe is pressed once, from Apple's.
-  if [ -n "$added" ] && ad wait 'label="Next keyboard"' 15000; then ad click 'label="Next keyboard"'; fi
+  # WARNING: a field brings up the keyboard used last, and agent-device can't see inside iikb's: a globe it can see is Apple's, so it's pressed.
+  if ad wait 'label="Next keyboard"' 15000; then ad click 'label="Next keyboard"'; fi
   ;;
 do)
   shift
-  eas simulator:exec bunx agent-device@latest "$@"
+  eas simulator:exec bunx agent-device@0.21.45 "$@"
+  ;;
+session)
+  shift
+  trap '"$0" stop || true' EXIT
+  "$0" start -iikbFocus YES
+  "$0" keyboard
+  "$@"
   ;;
 stop)
   id=$(sed -n "s/^EAS_SIMULATOR_SESSION_ID='\(.*\)'/\1/p" simulators/.env.eas-simulator)
   eas simulator:stop --id "$id" --non-interactive
   ;;
 *)
-  sed -n '2,8p' "$0"
+  sed -n '2,9p' "$0"
   exit 1
   ;;
 esac
