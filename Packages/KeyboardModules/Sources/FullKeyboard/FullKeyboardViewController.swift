@@ -13,7 +13,7 @@ open class FullKeyboardViewController: UIInputViewController {
     /// Who this keyboard is to the app, new each time it appears: dictations you stop here are typed here.
     private var keyboard = UInt64.random(in: 1 ... .max)
     /// What the app told you about a dictation, or why copy or paste couldn't, until you tap it or a key.
-    private var notice: String?
+    var notice: String?
     /// The menu is in the keys' place (docs/design.md, "The menu"), until something in it is used or the More button is
     /// tapped again.
     private var menuOpen = false
@@ -241,6 +241,9 @@ open class FullKeyboardViewController: UIInputViewController {
         URL.applicationSupportDirectory.appending(path: "chat-kept.json"))
     private static let log = Logger(subsystem: "com.shahidy.iikb", category: "chats")
     private var engine = TypingEngine()
+    /// The apps you've typed in, as the memory last handed over said: kept when the memory is let go off screen, since
+    /// whether opening iikb can bring you back is decided from it (`KeyboardHost.returns`).
+    private var apps: [String] = []
     /// The languages the corrector's words are, and the list each came from, which `useLanguages` keeps to those picked.
     private var typing: String?
     private var typingLog = TypingLog()
@@ -500,6 +503,7 @@ open class FullKeyboardViewController: UIInputViewController {
         updateHost()
         keyboard = .random(in: 1 ... .max)
         memoryStore.refresh { [weak self] memory in
+            self?.apps = memory.apps.map { Array($0.keys) } ?? []
             self?.engine.corrector?.changeMemory { $0 = memory }
             self?.engine.suggestionsChanged()
             self?.render()
@@ -1063,7 +1067,7 @@ open class FullKeyboardViewController: UIInputViewController {
     /// the chat opens again as you left it; only from an app iikb can bring you back to.
     private func allowPhotos() {
         updateHost()
-        guard KeyboardHost.returns(to: hostApp, apps: engine.corrector?.memory.apps.map { Array($0.keys) } ?? []) else {
+        guard KeyboardHost.returns(to: hostApp, apps: knownApps) else {
             notice = "Opening iikb would close this. Turn on photos from Chats in another app."
             return render()
         }
@@ -1395,9 +1399,6 @@ open class FullKeyboardViewController: UIInputViewController {
         }
     }
 
-    /// The app listened, or left notes: types what you said in this keyboard, once each, and says so when what you
-    /// said in a keyboard that has since closed isn't typed here. A status without the app's microphone lock was left by
-    /// an app that ended mid-dictation, so the mic starts a new one.
     private func startDeleteRepeat() {
         deleteRepeat = DeleteRepeat { [unowned self] words in
             if words { engine.deleteWord(in: document) } else { engine.perform(.delete, in: document) }
@@ -1436,20 +1437,16 @@ extension FullKeyboardViewController: KeyboardSurface {
         return hostApp
     }
 
-    var knownApps: [String] { engine.corrector?.memory.apps.map { Array($0.keys) } ?? [] }
+    var knownApps: [String] { apps }
 
     var fieldIsPrivate: Bool { hostField.isPrivate }
 
     var appearance: UInt64 { keyboard }
 
-    func type(_ event: KeyboardEvent) {
-        engine.handle(event, in: document)
-        render()
-    }
+    var app: String? { hostApp }
 
-    func say(_ notice: String?) {
-        self.notice = notice
-        render()
+    func write(_ event: KeyboardEvent) {
+        engine.handle(event, in: document)
     }
 
     func hear(_ level: Float, recorded: Double) {

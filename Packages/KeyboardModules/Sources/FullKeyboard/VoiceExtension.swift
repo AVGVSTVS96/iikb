@@ -29,11 +29,15 @@ import UIKit
         }
         local.onWritten = { [weak self] text, plain, id in
             guard let self else { return }
-            self.surface.type(
+            self.surface.write(
                 .dictated(text, plain: plain, id: self.surface.fieldIsPrivate ? nil : id.uuidString))
+            self.surface.redraw()
         }
         local.onStartFailure = { [weak self] in self?.openAppToDictate() }
-        local.onNotice = { [weak self] message in self?.surface.say(message) }
+        local.onNotice = { [weak self] message in
+            self?.surface.notice = message
+            self?.surface.redraw()
+        }
         local.onChange = { [weak self] in self?.surface.redraw() }
     }
 
@@ -105,14 +109,15 @@ import UIKit
     /// down, while what you say lands in its box.
     func toggle() {
         guard surface.hasFullAccess else {
-            return surface.say("Voice needs Allow Full Access in Settings › Apps › iikb › Keyboards")
+            surface.notice = "Voice needs Allow Full Access in Settings › Apps › iikb › Keyboards"
+            return surface.redraw()
         }
         let app = surface.currentApp()
         surface.closeMenu()
         Dictation.host = app
         if local.isRecording { return local.stop() }
         if dictation.listening { return Dictation.send(.finish, from: surface.appearance) }
-        surface.say(nil)
+        surface.notice = nil
         micIsOn = Dictation.micIsOn
         if micIsOn {
             local.disarm()
@@ -144,33 +149,35 @@ import UIKit
     /// you back to, never from one that leaving would close; from one it can't, it says the mic must be turned on in
     /// iikb first.
     private func openAppToDictate() {
-        let app = surface.currentApp()
+        let app = surface.app
         guard KeyboardHost.returns(to: app, apps: surface.knownApps) else {
-            return surface.say("Turn on the mic in iikb first")
+            surface.notice = "Turn on the mic in iikb first"
+            return surface.redraw()
         }
         surface.redraw()
         surface.open(Dictation.Request(host: app).url)
     }
 
-    /// What the app says of its dictations: whether its microphone is on, what it's writing, and what it heard, typed
-    /// here when this keyboard stopped it or nobody did, or noted as saved to Transcripts.
+    /// The app listened, or left notes: types what you said in this keyboard, once each, and says so when what you
+    /// said in a keyboard that has since closed isn't typed here. A status without the app's microphone lock was left by
+    /// an app that ended mid-dictation, so the mic starts a new one.
     private func changed() {
         var status = Dictation.status
         micIsOn = Dictation.micIsOn
         if !micIsOn { (status.listening, status.writing, status.waiting) = (false, [], nil) }
         dictation = status
         recorded = Dictation.level.recorded
-        var notice: String?
         for (file, note) in Dictation.notes where Dictation.take(file) {
             switch note {
-            case .heard(let text, let plain, let keyboard, let id) where keyboard == nil || keyboard == surface.appearance:
-                surface.type(.dictated(text, plain: plain, id: surface.fieldIsPrivate ? nil : id?.uuidString))
+            case .heard(let text, let plain, let keyboard, let id)
+            where keyboard == nil || keyboard == surface.appearance:
+                surface.write(.dictated(text, plain: plain, id: surface.fieldIsPrivate ? nil : id?.uuidString))
             case .heard:
-                notice = "Saved to Transcripts"
-            case .notice(let said):
-                notice = said
+                surface.notice = "Saved to Transcripts"
+            case .notice(let notice):
+                surface.notice = notice
             }
         }
-        if let notice { surface.say(notice) } else { surface.redraw() }
+        surface.redraw()
     }
 }

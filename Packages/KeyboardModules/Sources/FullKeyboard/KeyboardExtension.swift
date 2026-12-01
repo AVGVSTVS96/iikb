@@ -7,7 +7,9 @@ import UIKit
 @MainActor protocol KeyboardSurface: AnyObject {
     var hasFullAccess: Bool { get }
     var settings: KeyboardSettings { get }
-    /// The app you're typing in, looked up again first.
+    /// The app you're typing in, as last looked up.
+    var app: String? { get }
+    /// The app you're typing in, looked up again first: for a tap, never for drawing.
     func currentApp() -> String?
     /// The apps you've typed in, newest knowledge the keyboard has.
     var knownApps: [String] { get }
@@ -15,10 +17,10 @@ import UIKit
     var fieldIsPrivate: Bool { get }
     /// Who this keyboard is to the app, new each time it appears.
     var appearance: UInt64 { get }
-    /// Types `event` where you're typing (the app's field, or a chat's box) through the engine, and redraws.
-    func type(_ event: KeyboardEvent)
-    /// A line in the bar until you tap it or a key; nil takes it away.
-    func say(_ notice: String?)
+    /// Hands `event` to the engine where you're typing (the app's field, or a chat's box), without drawing.
+    func write(_ event: KeyboardEvent)
+    /// A line in the bar until you tap it or a key, drawn at the next `redraw`.
+    var notice: String? { get set }
     /// Shows how loud what's being recorded is, and for how long it's been recorded.
     func hear(_ level: Float, recorded: Double)
     func redraw()
