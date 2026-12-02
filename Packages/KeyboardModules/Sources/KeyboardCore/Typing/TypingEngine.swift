@@ -374,7 +374,8 @@ public struct TypingEngine {
             insertWhole(text, in: document)
         case .rewrite(let rewrite):
             self.rewrite(rewrite, in: document)
-        case .dictated(let heard, let plain, let id):
+        case .dictated(let heard, let plain, let rawID):
+            let id = traits.isPrivate ? nil : rawID
             let lexicon = corrector?.lexicon
             let capitals = settings.dictation(in: app).capitals(in: traits.autocapitalization)
             let traits = traits
@@ -407,6 +408,17 @@ public struct TypingEngine {
             if let id { draft?.add(id, typed: typed, in: traits, after: before) }
         }
         return true
+    }
+
+    /// Writes text or dictation from a keyboard extension into `document`.
+    @discardableResult
+    public mutating func write(_ write: Write, in document: some TextDocument) -> Bool {
+        switch write {
+        case .text(let text):
+            handle(.paste(text), in: document)
+        case .dictated(let heard, let plain, let id):
+            handle(.dictated(heard, plain: plain, id: id), in: document)
+        }
     }
 
     public mutating func deleteWord(in document: some TextDocument) {

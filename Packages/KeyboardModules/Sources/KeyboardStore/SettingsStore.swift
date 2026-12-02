@@ -80,6 +80,7 @@ public enum SettingsStore {
     private static let keepMicOnKey = "keepMicOn"
     private static let microphoneKey = "microphone"
     private static let voiceModelKey = "voiceModel"
+    private static let enabledExtensionsKey = "enabledExtensions"
 
     private static var group: UserDefaults { UserDefaults(suiteName: AppGroup.id) ?? .standard }
     private static var own: UserDefaults { .standard }
@@ -108,6 +109,9 @@ public enum SettingsStore {
                 forget(textModeKey, sharing: sharing)
             }
         }
+        if let raw = value(forKey: enabledExtensionsKey, sharing: sharing) as? [String] {
+            settings.extensions = Set(raw.compactMap(ExtensionID.init))
+        }
         return settings
     }
 
@@ -128,6 +132,7 @@ public enum SettingsStore {
         } else {
             forget(textModeKey, sharing: true)
         }
+        set(settings.extensions.map(\.rawValue).sorted(), forKey: enabledExtensionsKey)
     }
 
     static let changed = "com.shahidy.iikb.settings"

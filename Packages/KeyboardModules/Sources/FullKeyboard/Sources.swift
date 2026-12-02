@@ -100,8 +100,6 @@ extension UITextDocumentProxy {
 
     /// Fields whose text never goes to a source. iOS already swaps in its own keyboard for secure fields.
     var isPrivate: Bool {
-        guard let content = textContentType ?? nil else { return false }
-        return [.password, .newPassword, .creditCardNumber, .creditCardSecurityCode].contains(content)
-            || InputTraits(self).content == .oneTimeCode
+        InputTraits(self).isPrivate
     }
 }

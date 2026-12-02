@@ -57,6 +57,7 @@ public struct InputTraits: Codable, Hashable, Sendable {
     public var smartPunctuation: Bool
     public var returnRequiresText: Bool
     public var autocorrection: Bool
+    public var isPrivate: Bool
 
     public init(
         kind: InputKind = .text,
@@ -65,7 +66,8 @@ public struct InputTraits: Codable, Hashable, Sendable {
         autocapitalization: Autocapitalization = .sentences,
         smartPunctuation: Bool = true,
         returnRequiresText: Bool = false,
-        autocorrection: Bool = true
+        autocorrection: Bool = true,
+        isPrivate: Bool = false
     ) {
         self.kind = kind
         self.content = content
@@ -74,6 +76,19 @@ public struct InputTraits: Codable, Hashable, Sendable {
         self.smartPunctuation = smartPunctuation
         self.returnRequiresText = returnRequiresText
         self.autocorrection = autocorrection
+        self.isPrivate = isPrivate
+    }
+
+    public init(from decoder: any Swift.Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try values.decode(InputKind.self, forKey: .kind)
+        content = try values.decode(InputContent.self, forKey: .content)
+        returnKind = try values.decode(ReturnKind.self, forKey: .returnKind)
+        autocapitalization = try values.decode(Autocapitalization.self, forKey: .autocapitalization)
+        smartPunctuation = try values.decode(Bool.self, forKey: .smartPunctuation)
+        returnRequiresText = try values.decode(Bool.self, forKey: .returnRequiresText)
+        autocorrection = try values.decode(Bool.self, forKey: .autocorrection)
+        isPrivate = try values.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
     }
 
     public var allowsCorrection: Bool {

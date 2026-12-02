@@ -78,6 +78,12 @@ public struct KeyboardSettings: Codable, Hashable, Sendable {
     public var snippetExpansion = SnippetExpansion.immediately
     /// What starts a snippet's keyword ("!addr"): after it the bar offers your keywords, and the snippet key types it.
     public var snippetPrefix = "!"
+    private var enabledExtensions: Set<ExtensionID>?
+    /// Which in-process keyboard extensions are enabled. Stored optionally so older encoded settings default to all.
+    public var extensions: Set<ExtensionID> {
+        get { enabledExtensions ?? ExtensionID.all }
+        set { enabledExtensions = newValue == ExtensionID.all ? nil : newValue }
+    }
 
     public init() {}
 

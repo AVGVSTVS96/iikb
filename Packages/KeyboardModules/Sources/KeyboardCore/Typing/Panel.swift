@@ -27,4 +27,16 @@ public enum Panel: String, Hashable, Sendable, CaseIterable {
 
     /// The actions before you pick any: the menu's panels, the emoji key being where emoji are.
     public static let standardActions: [Panel] = [.gif, .transcripts, .clipboard]
+
+    /// Which keyboard extension owns this panel, or nil for built-in core panels.
+    public var owner: ExtensionID? {
+        switch self {
+        case .transcripts: .voice
+        case .chats: .chats
+        case .clipboard: .clipboard
+        case .gif: .gifs
+        case .snippets, .quicklinks, .form: .snippets
+        case .emoji, .textStyles, .changeCase: nil
+        }
+    }
 }
