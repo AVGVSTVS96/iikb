@@ -287,7 +287,7 @@ open class FullKeyboardViewController: UIInputViewController {
     /// points back at it), so everything in it comes out here. Left in, every keyboard shown kept its whole tree,
     /// 2.7 MB each in the iOS 27.1 simulator, in a process iOS ends at 177 MB on the Duo (Nov 9).
     isolated deinit {
-        if isViewLoaded { KeyboardHealth.closed() }
+        if isViewLoaded { KeyboardHealth.closed(self) }
         chats.stop()
         viewIfLoaded?.subviews.forEach { $0.removeFromSuperview() }
     }
@@ -561,7 +561,7 @@ open class FullKeyboardViewController: UIInputViewController {
     override open func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateHost()
-        KeyboardHealth.appeared(in: hostApp)
+        KeyboardHealth.appeared(self, in: hostApp)
         syncWithDocument()
         fieldLines.check(app: hostApp, process: KeyboardHost.process(of: self), before: engine.text.before)
         firstFrame.next { [unowned self] in drewFirstFrame() }
@@ -583,6 +583,8 @@ open class FullKeyboardViewController: UIInputViewController {
     override open func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appeared = false
+        clearStuckInput()
+        KeyboardHealth.hidden(self)
         keepChat()
         chats.keep()
         leaveChat()
@@ -1196,12 +1198,15 @@ open class FullKeyboardViewController: UIInputViewController {
 
     @objc private func hostLeft() {
         hostAway = true
+        clearStuckInput()
+        KeyboardHealth.hidden(self)
         extensions.forEach { $0.hostLeft() }
     }
 
     @objc private func hostCameBack() {
         hostAway = false
         guard appeared else { return }
+        KeyboardHealth.hostCameBack(self, in: hostApp)
         extensions.forEach { $0.hostCameBack(in: field) }
     }
 
@@ -1399,8 +1404,38 @@ open class FullKeyboardViewController: UIInputViewController {
         }
     }
 
+    private func clearStuckInput() {
+        if deleteRepeat != nil {
+            KeyboardHealth.note("delete repeat was still running when the keyboard hid")
+            deleteRepeat = nil
+        }
+        let stuck = keyboardView.cancelTouches()
+        if stuck > 0 {
+            KeyboardHealth.note("\(stuck) key touch\(stuck == 1 ? "" : "es") stayed down when the keyboard hid")
+        }
+    }
+
     private func startDeleteRepeat() {
+        if deleteRepeat != nil {
+            KeyboardHealth.note("delete started while a previous delete repeat was still running")
+        }
+        var emptyTicks = 0
+        var loggedEmpty = false
         deleteRepeat = DeleteRepeat { [unowned self] words in
+            guard isShown else {
+                KeyboardHealth.note("delete repeat fired while the keyboard was hidden")
+                deleteRepeat = nil
+                return
+            }
+            if engine.text.isEmpty {
+                emptyTicks += 1
+                if emptyTicks == 12, !loggedEmpty {
+                    loggedEmpty = true
+                    KeyboardHealth.note("delete repeat kept firing on an empty field")
+                }
+            } else {
+                emptyTicks = 0
+            }
             if words { engine.deleteWord(in: document) } else { engine.perform(.delete, in: document) }
             feedback(words ? .deletionRapid : .deletionRepeat)
             render()

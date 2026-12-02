@@ -4,13 +4,17 @@ import OSLog
 import Synchronization
 
 /// Notes what goes wrong with the keyboard itself in `KeyboardHealthLog`, one line per event, each with the memory left:
-/// the main thread stalling a second or more (keys that don't answer), a memory warning, and a keyboard opening while
-/// controllers from earlier apps are still alive, which iOS should have let go.
+/// the main thread stalling a second or more (keys that don't answer), a memory warning, a keyboard process ended while
+/// on screen, stuck key/delete repeats, dropped dictations, and a keyboard opening while controllers from earlier apps
+/// are still alive.
 @MainActor enum KeyboardHealth {
     /// The keyboard controllers alive in this process, this one included.
     private(set) static var alive = 0
+    /// The keyboard controllers currently visible on screen in this process.
+    private static var visible: Set<ObjectIdentifier> = []
     private static var warned: TimeInterval = -.infinity
     nonisolated private static let log = Logger(subsystem: "com.shahidy.iikb", category: "health")
+    nonisolated private static let pid = ProcessInfo.processInfo.processIdentifier
 
     nonisolated static func note(_ line: String) {
         let memory = "\(KeyboardMemory.available >> 20) MB left of \(KeyboardMemory.limit >> 20)"
@@ -20,16 +24,40 @@ import Synchronization
 
     static func loaded() {
         alive += 1
-        Watchdog.start()
     }
 
-    static func appeared(in app: String?) {
+    static func appeared(_ controller: AnyObject, in app: String?) {
+        shown(controller, in: app)
         guard alive > 1 else { return }
         note("the keyboard appeared in \(app ?? "an unknown app") with \(alive) controllers alive")
     }
 
-    static func closed() {
-        alive -= 1
+    static func hostCameBack(_ controller: AnyObject, in app: String?) {
+        shown(controller, in: app)
+    }
+
+    private static func shown(_ controller: AnyObject, in app: String?) {
+        visible.insert(ObjectIdentifier(controller))
+        if alive > 0 { Watchdog.resume() }
+        let breadcrumb = KeyboardHealthLog.Breadcrumb(
+            pid: pid, app: app, alive: alive, availableMB: KeyboardMemory.available >> 20)
+        KeyboardHealthLog.markShown(breadcrumb) { prior in
+            note(
+                "the previous keyboard process ended while on screen in \(prior.app ?? "an unknown app") (\(prior.alive) controllers, \(prior.availableMB) MB left)"
+            )
+        }
+    }
+
+    static func hidden(_ controller: AnyObject) {
+        visible.remove(ObjectIdentifier(controller))
+        guard visible.isEmpty || alive == 0 else { return }
+        Watchdog.pause()
+        KeyboardHealthLog.clearShown(pid: pid)
+    }
+
+    static func closed(_ controller: AnyObject) {
+        alive = max(0, alive - 1)
+        hidden(controller)
     }
 
     /// Whether this is the first controller to hear this warning: iOS tells every live controller at once.
@@ -42,16 +70,17 @@ import Synchronization
     }
 }
 
-/// Watches the main thread from a queue of its own: when it hasn't answered for a second or more, it notes how long, once
-/// it answers again. Time the process spent suspended isn't a stall, so a gap between checks starts the count over.
+/// Watches the main thread from a queue of its own while a keyboard is on screen: dispatches one ping at a time and
+/// measures how long main took to answer from when it was dispatched (not from when this queue last ran). Pauses while
+/// no keyboard is visible, and ignores gaps where the whole process was suspended.
 nonisolated private enum Watchdog {
     private struct State {
-        var answered: TimeInterval
-        var checked: TimeInterval
-        var stalledSince: TimeInterval?
+        var running = false
+        var checked: TimeInterval = 0
+        var dispatched: TimeInterval?
     }
 
-    private static let state = Mutex(State(answered: now, checked: now))
+    private static let state = Mutex(State())
     private static let queue = DispatchQueue(label: "com.shahidy.iikb.keyboard.watchdog", qos: .utility)
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -60,39 +89,54 @@ nonisolated private enum Watchdog {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
         timer.setEventHandler(handler: check)
-        timer.resume()
         return timer
     }()
 
-    static func start() {
-        _ = timer
+    static func resume() {
+        state.withLock { state in
+            guard !state.running else { return }
+            state.running = true
+            state.checked = now
+            state.dispatched = nil
+            timer.resume()
+        }
+    }
+
+    static func pause() {
+        state.withLock { state in
+            guard state.running else { return }
+            state.running = false
+            state.dispatched = nil
+            timer.suspend()
+        }
     }
 
     private static func check() {
-        let now = now
-        state.withLock { state in
+        let sent: TimeInterval? = state.withLock { state in
+            guard state.running else { return nil }
+            let now = now
             if now - state.checked > 2 {
-                state.answered = now
-                state.stalledSince = nil
-            } else if now - state.answered >= 1, state.stalledSince == nil {
-                state.stalledSince = state.answered
+                state.dispatched = nil
             }
             state.checked = now
+            guard state.dispatched == nil else { return nil }
+            state.dispatched = now
+            return now
         }
-        DispatchQueue.main.async(execute: answer)
+        guard let sent else { return }
+        DispatchQueue.main.async { answer(sent: sent) }
     }
 
-    private static func answer() {
-        let now = now
-        let stalledSince = state.withLock { state in
-            defer {
-                state.answered = now
-                state.stalledSince = nil
-            }
-            return state.stalledSince
+    private static func answer(sent: TimeInterval) {
+        let stall: TimeInterval? = state.withLock { state in
+            guard state.running, state.dispatched == sent else { return nil }
+            state.dispatched = nil
+            let now = now
+            guard now - state.checked <= 2 else { return nil }
+            return now - sent
         }
-        guard let stalledSince else { return }
+        guard let stall, stall >= 1 else { return }
         KeyboardHealth.note(
-            "the keyboard's main thread stalled for \(String(format: "%.1f", now - stalledSince)) s, so taps waited")
+            "the keyboard's main thread stalled for \(String(format: "%.1f", stall)) s, so taps waited")
     }
 }

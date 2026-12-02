@@ -17,6 +17,7 @@ import UIKit
     /// How much the app has recorded of the dictation it's making, in seconds.
     private(set) var recorded: Double = 0
     private var observers: [Int32] = []
+    private var superseded = false
 
     init(surface: KeyboardSurface, host: UIView) {
         self.surface = surface
@@ -29,6 +30,9 @@ import UIKit
         }
         local.onWritten = { [weak self] text, plain, id in
             guard let self else { return }
+            if self.superseded {
+                KeyboardHealth.note("a dictation finished after another keyboard appeared")
+            }
             self.surface.write(
                 .dictated(text, plain: plain, id: self.surface.fieldIsPrivate ? nil : id.uuidString))
             self.surface.redraw()
@@ -56,6 +60,7 @@ import UIKit
     var waiting: String? { dictation.waiting ?? local.waiting }
 
     func willAppear() {
+        superseded = false
         guard surface.hasFullAccess else { return }
         if observers.isEmpty {
             observers = [
@@ -98,6 +103,10 @@ import UIKit
     }
 
     func anotherAppeared() {
+        superseded = true
+        if dictation.listening || !dictation.writing.isEmpty || local.isRecording || !local.writing.isEmpty {
+            KeyboardHealth.note("another keyboard appeared while a dictation was still active")
+        }
         observers.forEach(Dictation.stopObserving)
         observers = []
     }
@@ -173,6 +182,7 @@ import UIKit
             where keyboard == nil || keyboard == surface.appearance:
                 surface.write(.dictated(text, plain: plain, id: surface.fieldIsPrivate ? nil : id?.uuidString))
             case .heard:
+                KeyboardHealth.note("a dictation from the app wasn't typed: it belonged to another keyboard")
                 surface.notice = "Saved to Transcripts"
             case .notice(let notice):
                 surface.notice = notice

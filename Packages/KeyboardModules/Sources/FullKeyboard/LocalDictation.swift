@@ -35,6 +35,7 @@ final class LocalDictation {
         var converter: AVAudioConverter?
         var frames = 0
         var written: Written?
+        var held = false
 
         var seconds: Double { Double(frames) / Recording.format.sampleRate }
 
@@ -252,6 +253,9 @@ final class LocalDictation {
         case .leave(let take, let typed):
             guard let left = takes.removeValue(forKey: take) else { return }
             left.file?.close()
+            if !typed, !left.held, let written = left.written, !written.made.text.isEmpty {
+                KeyboardHealth.note("a written dictation wasn't typed or held: its field was unknown")
+            }
             Dictation.leave(
                 Dictation.Made(
                     id: left.id, date: left.started, seconds: left.seconds, typed: typed, written: left.written?.made,
@@ -259,9 +263,14 @@ final class LocalDictation {
                 sound: left.sound)
         case .type(let take, let id):
             guard let written = takes[take]?.written, let uuid = takes[take]?.id else { return }
-            keyboard(id)?.onWritten(written.made.text, written.plain, uuid)
+            guard let target = keyboard(id) else {
+                KeyboardHealth.note("a written dictation wasn't typed: its keyboard was already gone")
+                return
+            }
+            target.onWritten(written.made.text, written.plain, uuid)
         case .hold(let take, let field):
             guard let held = takes[take], let written = held.written else { return }
+            held.held = true
             heldFile.save(
                 (heldFile.read().value ?? [])
                     + [Held(id: held.id, text: written.made.text, plain: written.plain, field: field, at: .now)])
@@ -390,7 +399,13 @@ final class LocalDictation {
         let kept = next.kept.map { all[$0] }
         if kept.isEmpty { Self.heldFile.remove() } else { Self.heldFile.save(kept) }
         for held in next.here.map({ all[$0] }) { onWritten(held.text, held.plain, held.id) }
-        if next.expired { onNotice("Saved to Transcripts") }
+        if next.expired {
+            let expired = all.count - next.here.count - next.kept.count
+            KeyboardHealth.note(
+                "a held dictation expired after \(Int(KeyboardDictation.heldFor)) s without being typed\(expired > 1 ? " (\(expired))" : "")"
+            )
+            onNotice("Saved to Transcripts")
+        }
     }
 
     private struct Written: Sendable {

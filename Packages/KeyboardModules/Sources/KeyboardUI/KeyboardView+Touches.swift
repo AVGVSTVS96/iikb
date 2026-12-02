@@ -170,6 +170,16 @@ extension KeyboardView {
         }
     }
 
+    /// Cancels any touches still tracked when the keyboard hides, returning how many stayed stuck down.
+    @discardableResult
+    public func cancelTouches() -> Int {
+        guard !tracked.isEmpty else { return 0 }
+        let stuck = Array(tracked.values)
+        tracked.removeAll()
+        for touch in stuck { finish(touch, commit: false) }
+        return stuck.count
+    }
+
     private func rollOver() {
         for (id, other) in tracked where other.mode == .swipe || other.mode == .typing && other.key.isInput {
             tracked.removeValue(forKey: id)
