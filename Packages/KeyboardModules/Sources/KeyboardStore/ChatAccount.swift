@@ -1,7 +1,7 @@
 import Foundation
 
 /// A service whose chats the keyboard opens from the bar, to read them and write in them (docs/extensions.md).
-nonisolated public struct Extension: Codable, Hashable, Sendable, Identifiable {
+nonisolated public struct ChatAccount: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var url: URL
     public var token: String?
@@ -13,7 +13,7 @@ nonisolated public struct Extension: Codable, Hashable, Sendable, Identifiable {
         self.token = token
     }
 
-    /// `iikb://extension?name=…&url=…&token=…`, the link an extension gives you to add it.
+    /// `iikb://extension?name=…&url=…&token=…`, the link a chat account gives you to add it.
     public init?(link: URL) {
         guard link.scheme == "iikb", link.host() == "extension",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
@@ -24,23 +24,23 @@ nonisolated public struct Extension: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// The extensions you added in the app, kept like every other setting.
-public enum ExtensionStore {
+/// The chat accounts you added in the app, kept like every other setting under the existing `extensions` storage key.
+public enum ChatAccountStore {
     private static let key = "extensions"
 
-    public static func load(sharing: Bool = true) -> [Extension] {
+    public static func load(sharing: Bool = true) -> [ChatAccount] {
         (SettingsStore.value(forKey: key, sharing: sharing) as? Data).flatMap {
-            try? JSONDecoder().decode([Extension].self, from: $0)
+            try? JSONDecoder().decode([ChatAccount].self, from: $0)
         } ?? []
     }
 
-    public static func save(_ extensions: [Extension]) {
-        guard let data = try? JSONEncoder().encode(extensions) else { return }
+    public static func save(_ accounts: [ChatAccount]) {
+        guard let data = try? JSONEncoder().encode(accounts) else { return }
         SettingsStore.set(data, forKey: key)
     }
 
-    /// Adds `extension`, in place of one with the same name or address, since one address serves one list of chats.
-    public static func add(_ added: Extension) {
+    /// Adds `added`, in place of one with the same name or address, since one address serves one list of chats.
+    public static func add(_ added: ChatAccount) {
         save(load().filter { $0.name != added.name && $0.url != added.url } + [added])
     }
 }

@@ -27,15 +27,15 @@ extension Source: Service {
     }
 }
 
-extension Extension: Service {
+extension ChatAccount: Service {
     static let noun = "Extension"
     static let about =
-        "An extension is a service you run whose chats open from the menu, to read and write in as in any field. With Full Access on, iikb asks it for its chats and sends it what you write and the photos you attach there, nothing else you type."
-    static var saved: [Extension] { SettingsModel.shared.extensions }
-    static func save(_ service: Extension, replacing old: Extension?) {
+        "An extension is a service you run whose chats open from the keyboard’s menu. With Full Access on, iikb gets its chats from it and sends it what you write and the photos you attach there, nothing else you type."
+    static var saved: [ChatAccount] { SettingsModel.shared.chatAccounts }
+    static func save(_ service: ChatAccount, replacing old: ChatAccount?) {
         SettingsModel.shared.save(service, replacing: old)
     }
-    static func delete(_ service: Extension) { SettingsModel.shared.delete(service) }
+    static func delete(_ service: ChatAccount) { SettingsModel.shared.delete(service) }
 }
 
 struct ServicesPage<Item: Service>: View {

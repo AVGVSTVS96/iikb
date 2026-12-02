@@ -194,7 +194,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func open(_ contexts: Set<UIOpenURLContext>) {
         if let source = contexts.lazy.compactMap({ Source(link: $0.url) }).first { return offer(source) }
-        if let added = contexts.lazy.compactMap({ Extension(link: $0.url) }).first { return offer(added) }
+        if let added = contexts.lazy.compactMap({ ChatAccount(link: $0.url) }).first { return offer(added) }
         if let computer = contexts.lazy.compactMap({ Computer(link: $0.url) }).first {
             Computers.shared.add(computer)
             Router.shared.statsComputer = computer.name
@@ -255,8 +255,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         typing?.becomeFirstResponder()
     }
 
-    /// An extension's link asks before its chats open from the bar.
-    private func offer(_ added: Extension) {
+    /// A chat account's link asks before its chats open from the bar.
+    private func offer(_ added: ChatAccount) {
         let alert = UIAlertController(
             title: "Add “\(added.name)”?",
             message:
@@ -265,7 +265,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         let add = UIAlertAction(title: "Add", style: .default) { _ in
-            ExtensionStore.add(added)
+            ChatAccountStore.add(added)
             SettingsModel.shared.reload()
         }
         alert.addAction(add)

@@ -10,7 +10,7 @@ import Network
 /// (`UnsentStore`), and goes again whenever the keyboard appears or an extension answers.
 final class Chats {
     nonisolated struct Chat: Hashable, Sendable {
-        let service: Extension
+        let service: ChatAccount
         let id: String
         let name: String
         let line: String?
@@ -82,7 +82,7 @@ final class Chats {
     private(set) var problem: String?
     /// Counts every change, so the panel redraws only when there's one.
     private(set) var revision = 0
-    private(set) var services: [Extension] = []
+    private(set) var services: [ChatAccount] = []
     private var listing: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var sending: Task<Void, Never>?
@@ -91,7 +91,7 @@ final class Chats {
     private var network: Task<Void, Never>?
 
     func reload() {
-        services = ExtensionStore.load()
+        services = ChatAccountStore.load()
         UnsentStore.prune()
         if list.isEmpty { restore() }
         deliver()
@@ -235,8 +235,8 @@ final class Chats {
         }
     }
 
-    /// The oldest kept message of a chat not in `waiting`, with the extension it goes to.
-    private func oldest(outside waiting: Set<String>) -> (UnsentMessage, Extension)? {
+    /// The oldest kept message of a chat not in `waiting`, with the chat account it goes to.
+    private func oldest(outside waiting: Set<String>) -> (UnsentMessage, ChatAccount)? {
         for message in unsent where !waiting.contains(message.service + message.chat) {
             if let service = services.first(where: { $0.id == message.service }) { return (message, service) }
         }
@@ -341,13 +341,13 @@ final class Chats {
         return data
     }
 
-    nonisolated private static func request(_ url: URL, for service: Extension) -> URLRequest {
+    nonisolated private static func request(_ url: URL, for service: ChatAccount) -> URLRequest {
         var request = URLRequest(url: url)
         if let token = service.token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
     }
 
-    @concurrent nonisolated private static func list(_ service: Extension) async -> [Chat]? {
+    @concurrent nonisolated private static func list(_ service: ChatAccount) async -> [Chat]? {
         guard let listed: Listed = await get(request(service.url, for: service)) else { return nil }
         return listed.chats.map {
             Chat(service: service, id: $0.id, name: $0.name, line: $0.line, pinned: $0.pinned == true)
@@ -360,7 +360,7 @@ final class Chats {
         return await get(request(url, for: chat.service))
     }
 
-    @concurrent nonisolated private static func send(_ message: UnsentMessage, to service: Extension) async -> Bool {
+    @concurrent nonisolated private static func send(_ message: UnsentMessage, to service: ChatAccount) async -> Bool {
         var request = request(service.url.appending(component: message.chat), for: service)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

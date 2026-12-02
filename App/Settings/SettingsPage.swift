@@ -9,12 +9,12 @@ import VoiceModels
 struct SettingsPage: View {
     enum Page: String, CaseIterable, Hashable {
         case appearance, customKeys, languages, typing, feedback, snippets, quicklinks, voice, writing, dictionary,
-            extensions, sources, access, privacy, changelog, about
+            chatAccounts, sources, access, privacy, changelog, about
 
         static let sections: [(title: String, pages: [Page])] = [
             ("Keyboard", [.appearance, .customKeys, .languages, .typing, .feedback, .snippets, .quicklinks]),
             ("Voice Typing", [.voice, .writing, .dictionary]),
-            ("iikb", [.extensions, .sources, .access, .privacy, .changelog, .about]),
+            ("iikb", [.chatAccounts, .sources, .access, .privacy, .changelog, .about]),
         ]
 
         var title: String {
@@ -29,7 +29,7 @@ struct SettingsPage: View {
             case .voice: "Voice"
             case .writing: "Writing Style"
             case .dictionary: "Dictionary"
-            case .extensions: "Extensions"
+            case .chatAccounts: "Extensions"
             case .sources: "Sources"
             case .access: "Keyboard Access"
             case .privacy: "Privacy & Data"
@@ -50,7 +50,7 @@ struct SettingsPage: View {
             case .voice: ("waveform", .red)
             case .writing: ("textformat", .orange)
             case .dictionary: ("character.book.closed.fill", .brown)
-            case .extensions: ("bubble.left.and.bubble.right.fill", .green)
+            case .chatAccounts: ("bubble.left.and.bubble.right.fill", .green)
             case .sources: ("antenna.radiowaves.left.and.right", .teal)
             case .access: ("switch.2", .indigo)
             case .privacy: ("hand.raised.fill", .blue)
@@ -75,7 +75,7 @@ struct SettingsPage: View {
             case .voice: VoiceModel.shared.model.title
             case .writing: settings.dictationStyle.title
             case .dictionary: words == 1 ? "1 word" : "\(words.formatted()) words"
-            case .extensions: model.extensions.isEmpty ? "None" : model.extensions.count.formatted()
+            case .chatAccounts: model.chatAccounts.isEmpty ? "None" : model.chatAccounts.count.formatted()
             case .sources: model.sources.isEmpty ? "None" : model.sources.count.formatted()
             case .access: AppStatus.shared.isSetUp ? "All Set" : "Needs Setup"
             case .about: AboutPage.version
@@ -90,7 +90,7 @@ struct SettingsPage: View {
             switch self {
             case .voice, .privacy, .changelog: true
             case .sources: !SettingsModel.shared.sources.isEmpty
-            case .extensions: !SettingsModel.shared.extensions.isEmpty
+            case .chatAccounts: !SettingsModel.shared.chatAccounts.isEmpty
             default: false
             }
         }
@@ -203,7 +203,7 @@ struct SettingsContent: View {
             case .voice: VoiceSettings()
             case .writing: WritingSettings()
             case .dictionary: VocabularyView()
-            case .extensions: ServicesPage<Extension>()
+            case .chatAccounts: ServicesPage<ChatAccount>()
             case .sources: ServicesPage<Source>()
             case .access: SetupPage()
             case .privacy: PrivacyPage()
