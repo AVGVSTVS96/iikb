@@ -1,57 +1,75 @@
 import KeyboardCore
-import KeyboardStore
+import KeyboardUI
 import UIKit
 
-/// What the keyboard offers a feature built on it: the one way a feature (a `KeyboardExtension`) reaches the field, the
-/// bar and the host app, so the keyboard knows no feature by name and a feature knows nothing else of the keyboard.
-@MainActor protocol KeyboardSurface: AnyObject {
-    var hasFullAccess: Bool { get }
-    var settings: KeyboardSettings { get }
-    /// The app you're typing in, as last looked up.
-    var app: String? { get }
-    /// The app you're typing in, looked up again first: for a tap, never for drawing.
-    func currentApp() -> String?
-    /// The apps you've typed in, newest knowledge the keyboard has.
-    var knownApps: [String] { get }
-    /// Whether the field keeps nothing, like a password's.
-    var fieldIsPrivate: Bool { get }
-    /// Who this keyboard is to the app, new each time it appears.
-    var appearance: UInt64 { get }
-    /// Hands `event` to the engine where you're typing (the app's field, or a chat's box), without drawing.
-    func write(_ event: KeyboardEvent)
-    /// A line in the bar until you tap it or a key, drawn at the next `redraw`.
-    var notice: String? { get set }
-    /// Shows how loud what's being recorded is, and for how long it's been recorded.
-    func hear(_ level: Float, recorded: Double)
-    func redraw()
-    func closeMenu()
-    func open(_ url: URL)
+/// What the keyboard knows of the host app it is typing into.
+struct HostApp: Equatable, Sendable {
+    let bundleID: String?
+    let canReturn: Bool
 }
 
-/// A feature of the keyboard, told of the keyboard's life through these and reaching it only through its
-/// `KeyboardSurface`. Each has a page in the app and keeps its own data.
+/// An input control contributed by an extension (such as voice): the keyboard owns the bar's mic and the Record Key,
+/// subscribes to `onLevel`, draws from `status`, and forwards taps, arms, disarms, and cancels here.
+@MainActor protocol InputControl: AnyObject {
+    var status: InputStatus { get }
+    var onLevel: (Float, Double) -> Void { get set }
+    func tap()
+    func arm()
+    func disarm()
+    func cancel()
+}
+
+/// Lifecycle moments the keyboard broadcasts to its extensions.
+enum KeyboardMoment {
+    /// The keyboard is about to appear; fires on every `viewWillAppear`.
+    case appeared(field: String?)
+    /// The keys drew their first frame: time for work that would have slowed initial draw.
+    case drewFirstFrame
+    /// The active field changed; `outcomes` are finished dictation edits from the previous field, and `resume` lets an
+    /// extension hand a kept draft back to the engine.
+    case fieldChanged(String?, outcomes: [DictationDraft.Outcome], resume: (DictationDraft) -> Void)
+    /// The active field emptied (typically sent); `outcomes` are finished dictation edits.
+    case fieldSent(outcomes: [DictationDraft.Outcome])
+    case hostLeft
+    case hostCameBack(field: String?)
+    case settingsChanged
+    /// iOS is short of memory; comes once per warning however many keyboards are alive.
+    case memoryWarning
+    /// Another keyboard appeared, so this one stops listening to cross-process signals.
+    case superseded
+    /// The keyboard is disappearing.
+    case gone(field: String?, draft: DictationDraft?, outcomes: [DictationDraft.Outcome])
+}
+
+/// What the keyboard offers an in-process feature (`KeyboardExtension`): the one way an extension reaches the document,
+/// the bar, panels, and the host app. Extensions hold `surface` weakly.
+@MainActor protocol KeyboardSurface: AnyObject {
+    var fullAccess: Bool { get }
+    var settings: KeyboardSettings { get }
+    var host: HostApp { get }
+    /// Writes text or dictation into the active document (the host field or an open panel's document), without drawing.
+    func write(_ write: Write)
+    /// Sets or clears a notice in the bar, drawn at the next `changed()`.
+    func say(_ notice: String?)
+    func changed()
+    func open(_ url: URL)
+    /// Opens `panel`, or closes the menu when `nil`.
+    func show(_ panel: Panel?)
+    /// Attaches an auxiliary hidden view (such as `LocalDictation`'s web view) into the keyboard's view hierarchy.
+    func attach(_ child: UIView)
+    func detach(_ child: UIView)
+}
+
+/// A contribution-based keyboard feature built on `KeyboardSurface`.
 @MainActor protocol KeyboardExtension: AnyObject {
-    /// The keyboard came on screen, its field and app known.
-    func willAppear()
-    /// The keys drew their first frame: time for work that would have slowed them.
-    func drewFirstFrame()
-    func fieldChanged(to field: String?)
-    func hostLeft()
-    func hostCameBack(in field: String?)
-    func willDisappear()
-    /// iOS is short of memory; this comes once per warning however many keyboards are alive.
-    func memoryWarning()
-    /// Another keyboard appeared, so this one stops listening to the app.
-    func anotherAppeared()
+    static var id: ExtensionID { get }
+    var input: InputControl? { get }
+    var panels: [Panel: PanelContent] { get }
+    func keyboard(_ moment: KeyboardMoment)
 }
 
 extension KeyboardExtension {
-    func willAppear() {}
-    func drewFirstFrame() {}
-    func fieldChanged(to field: String?) {}
-    func hostLeft() {}
-    func hostCameBack(in field: String?) {}
-    func willDisappear() {}
-    func memoryWarning() {}
-    func anotherAppeared() {}
+    var input: InputControl? { nil }
+    var panels: [Panel: PanelContent] { [:] }
+    func keyboard(_ moment: KeyboardMoment) {}
 }

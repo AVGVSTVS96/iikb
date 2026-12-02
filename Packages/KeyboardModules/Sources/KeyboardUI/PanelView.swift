@@ -9,9 +9,24 @@ public protocol PanelResults: UIView {
     func reset()
 }
 
-/// A panel: its results, and under them the field the keys type into, which each panel picks for its job.
+/// How much room a panel asks for: the keys' height (or above the keys while searching), or grown toward the top of the
+/// screen as Chats does.
+public enum PanelRoom: Equatable, Sendable {
+    case keys
+    case grown
+}
+
+/// A panel: its results, under them the field the keys type into, an optional document the keys type into instead of
+/// the host's field (such as a chat's message line), and the room it needs.
 public protocol PanelContent: PanelResults {
     var field: PanelField { get }
+    var document: (any TextDocument)? { get }
+    var room: PanelRoom { get }
+}
+
+extension PanelContent {
+    public var document: (any TextDocument)? { nil }
+    public var room: PanelRoom { .keys }
 }
 
 /// The field under a panel's results. Search is iOS's one-line search field; anything else (a message, a note) is a

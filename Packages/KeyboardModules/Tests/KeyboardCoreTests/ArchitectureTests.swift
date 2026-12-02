@@ -183,7 +183,7 @@ struct ArchitectureTests {
     /// and reading it then crashes. Sources', chats' and rankings' answers draw after that (Nov 4, 10 and 11), so only
     /// UIKit's calls in and taps read the proxy, and drawing reads what they kept (`hostField`).
     @Test func onlyUIKitsCallsReadTheTextProxy() throws {
-        let readers = ["syncWithDocument", "selection", "host"]
+        let readers = ["syncWithDocument", "selection", "hostDocument"]
         let folder = "Packages/KeyboardModules/Sources/FullKeyboard"
         for file in Self.files(in: folder) where file.pathExtension == "swift" {
             let lines = try Self.lines(of: file)
@@ -197,6 +197,20 @@ struct ArchitectureTests {
                 #expect(
                     declaration.map { readers.contains(String($0)) } == true,
                     "\(Self.relative(file)):\(number + 1) reads textDocumentProxy in `\(declaration ?? "")`, which a late answer can reach after iOS tore the proxy down. Read what it needs in syncWithDocument into `hostField`, and draw from that."
+                )
+            }
+        }
+    }
+
+    @Test func fullKeyboardViewControllerDoesNotKnowVoiceOrDictation() throws {
+        let file = Self.root.appending(
+            path: "Packages/KeyboardModules/Sources/FullKeyboard/FullKeyboardViewController.swift")
+        let lines = try Self.lines(of: file)
+        for (number, line) in lines.enumerated() {
+            let code = line.split(separator: "//", maxSplits: 1).first ?? ""
+            for forbidden in ["voice.", "Dictation."] where code.contains(forbidden) {
+                Issue.record(
+                    "\(Self.relative(file)):\(number + 1) references `\(forbidden)`. FullKeyboardViewController must stay decoupled from VoiceExtension and Dictation; route voice input through `InputControl`, lifecycle and drafts through `KeyboardExtension`/`KeyboardMoment`, and keyboard-wide signals through `KeyboardSignal`."
                 )
             }
         }

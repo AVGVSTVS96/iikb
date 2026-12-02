@@ -20,11 +20,14 @@ open class FullKeyboardViewController: UIInputViewController {
     /// A newer build is on the install link (`InstallLink`), as last read when the keyboard appeared.
     private var updateOffered = false
     private let suggestionBar = SuggestionBar()
-    /// Voice typing: the bar's mic, the Record Key and dictation (`VoiceExtension`).
-    private lazy var voice = VoiceExtension(surface: self, host: view)
-    /// The keyboard's features, each built on it through its `KeyboardSurface`, told of its life in this order.
-    private lazy var extensions: [KeyboardExtension] = [voice]
-    private var keyMic: MicButton { voice.button }
+    /// The keyboard's in-process features, built on it through `KeyboardSurface`, told of its life in this order.
+    private lazy var extensions: [KeyboardExtension] = [VoiceExtension(surface: self)]
+    /// The record button in the bottom row, where Settings › Layout › Record Key puts it in the globe's place.
+    private let keyMic = MicButton()
+    /// The active extension input control (such as voice), when enabled in settings.
+    private var input: InputControl? {
+        extensions.first(where: { engine.settings.extensions.contains(type(of: $0).id) && $0.input != nil })?.input
+    }
     /// Whether the keys' layout has the Record Key. While the keys are out of sight (a chat with the keys down, the
     /// menu, a panel in their place) the mic is the bar's, so there's always the one mic to tap.
     private var keyed = false
@@ -64,13 +67,6 @@ open class FullKeyboardViewController: UIInputViewController {
         panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
         panel.changed = { [unowned self] in noticed(panel.notice) }
         panel.length = { [unowned self] in engine.settings.clipboardLength }
-        return panel
-    }()
-    private lazy var transcriptsPanel: TranscriptsPanel = {
-        let panel = TranscriptsPanel()
-        panel.fullAccess = { [unowned self] in hasFullAccess }
-        panel.onPaste = { [unowned self] in paste($0) }
-        panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
         return panel
     }()
     /// Your quicklinks, read with the settings.
@@ -127,16 +123,24 @@ open class FullKeyboardViewController: UIInputViewController {
     }()
     private lazy var textStylesPanel = rewritePanel(.textStyles, placeholder: "Search styles")
     private lazy var changeCasePanel = rewritePanel(.changeCase, placeholder: "Search cases")
-    /// The panels this keyboard has, in the tools' order. GIFs need a KLIPY key built in.
-    private lazy var panels: [Panel: PanelContent] = [
-        .emoji: emojiPanel, .gif: gifPanel, .clipboard: clipboardPanel, .transcripts: transcriptsPanel,
+    /// The built-in panels this keyboard owns before merging extension-contributed panels. GIFs need a KLIPY key.
+    private lazy var builtInPanels: [Panel: PanelContent] = [
+        .emoji: emojiPanel, .gif: gifPanel, .clipboard: clipboardPanel,
         .snippets: snippetsPanel, .quicklinks: quicklinksPanel, .form: formPanel,
         .textStyles: textStylesPanel, .changeCase: changeCasePanel,
     ].compactMapValues { $0 }
-    private lazy var host = ProxyDocument { [unowned self] in textDocumentProxy }
+    /// All panels currently available, combining built-in panels and enabled extensions' contributed panels.
+    private var panels: [Panel: PanelContent] {
+        var all = builtInPanels
+        for ext in extensions where engine.settings.extensions.contains(type(of: ext).id) {
+            for (panel, content) in ext.panels { all[panel] = content }
+        }
+        return all
+    }
+    private lazy var hostDocument = ProxyDocument { [unowned self] in textDocumentProxy }
     /// The chats panel's message line while it's open, which the keys type into in place of the app's field.
     private var line: LineDocument?
-    private var document: any TextDocument { line ?? host }
+    private var document: any TextDocument { line ?? hostDocument }
     /// What you'd begun in each chat you switched away from, by chat id.
     private var drafts: [String: String] = [:]
     private let chats = Chats()
@@ -287,6 +291,8 @@ open class FullKeyboardViewController: UIInputViewController {
     /// points back at it), so everything in it comes out here. Left in, every keyboard shown kept its whole tree,
     /// 2.7 MB each in the iOS 27.1 simulator, in a process iOS ends at 177 MB on the Duo (Nov 9).
     isolated deinit {
+        observers.forEach(KeyboardSignal.stopObserving)
+        observers = []
         if isViewLoaded { KeyboardHealth.closed(self) }
         chats.stop()
         viewIfLoaded?.subviews.forEach { $0.removeFromSuperview() }
@@ -348,12 +354,22 @@ open class FullKeyboardViewController: UIInputViewController {
             feedback(.other)
             if let page = InstallLink.page { open(page) }
         }
+        for ext in extensions {
+            ext.input?.onLevel = { [weak self] level, recorded in
+                self?.suggestionBar.hear(level, recorded: recorded)
+                self?.keyMic.hear(level)
+            }
+        }
         suggestionBar.onMic = { [unowned self] in
             feedback(.other)
-            voice.toggle()
+            updateHost()
+            input?.tap()
         }
-        suggestionBar.onMicDown = { [unowned self] in voice.arm() }
-        suggestionBar.onMicCancel = { [unowned self] in voice.disarm() }
+        suggestionBar.onMicDown = { [unowned self] in
+            updateHost()
+            input?.arm()
+        }
+        suggestionBar.onMicCancel = { [unowned self] in input?.disarm() }
         suggestionBar.onTool = { [unowned self] in open($0, backToMenu: hasMore) }
         suggestionBar.onSplit = { [unowned self] in
             feedback(.other)
@@ -388,7 +404,7 @@ open class FullKeyboardViewController: UIInputViewController {
         }
         suggestionBar.onCancel = { [unowned self] in
             feedback(.other)
-            voice.cancel()
+            input?.cancel()
         }
         engine.defersSuggestions = true
         keyboardView.onEvent = { [unowned self] in handle($0) }
@@ -524,22 +540,26 @@ open class FullKeyboardViewController: UIInputViewController {
             observers = [SettingsStore.observe { [weak self] in self?.settingsChanged() }]
             if hasFullAccess {
                 observers += [
-                    Dictation.observe(.appeared) { [weak self] keyboard in
+                    KeyboardSignal.observeAppeared { [weak self] keyboard in
                         guard let self, keyboard != self.keyboard else { return }
-                        self.observers.forEach(Dictation.stopObserving)
+                        self.observers.forEach(KeyboardSignal.stopObserving)
                         self.observers = []
-                        self.extensions.forEach { $0.anotherAppeared() }
+                        self.notify(.superseded)
                     },
-                    Dictation.observe(.photos) { [weak self] in self?.photosAnswered() },
+                    KeyboardSignal.observePhotos { [weak self] in self?.photosAnswered() },
                 ]
-                Dictation.send(.appeared, from: keyboard)
             }
-            extensions.forEach { $0.willAppear() }
         }
+        if hasFullAccess { KeyboardSignal.sendAppeared(from: keyboard) }
+        notify(.appeared(field: field))
         if hasFullAccess { sources.reload() }
         if hasFullAccess { chats.reload() }
         if hasFullAccess { readInstallLink() }
         syncWithDocument()
+    }
+
+    private func notify(_ moment: KeyboardMoment) {
+        extensions.forEach { $0.keyboard(moment) }
     }
 
     private func readInstallLink() {
@@ -555,7 +575,7 @@ open class FullKeyboardViewController: UIInputViewController {
     override open func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         guard KeyboardHealth.firstToHear() else { return }
-        extensions.forEach { $0.memoryWarning() }
+        notify(.memoryWarning)
     }
 
     override open func viewDidAppear(_ animated: Bool) {
@@ -571,7 +591,7 @@ open class FullKeyboardViewController: UIInputViewController {
 
     private func drewFirstFrame() {
         if hapticsEnabled { haptics.start() }
-        extensions.forEach { $0.drewFirstFrame() }
+        notify(.drewFirstFrame)
         Task { [weak self] in
             guard let lexicon = await self?.requestSupplementaryLexicon() else { return }
             self?.engine.corrector?.learn(lexicon)
@@ -589,9 +609,7 @@ open class FullKeyboardViewController: UIInputViewController {
         chats.keep()
         leaveChat()
         engine.endSession()
-        keepDictations()
-        extensions.forEach { $0.willDisappear() }
-        Dictation.keep(engine.takeDraft(), in: field)
+        notify(.gone(field: field, draft: engine.takeDraft(), outcomes: engine.takeDictations()))
         field = nil
         closePanels(in: document)
         menuOpen = false
@@ -607,7 +625,7 @@ open class FullKeyboardViewController: UIInputViewController {
         keepLog()
         MemoryStore.save(engine.emojiHistory)
         if hasFullAccess { MemoryStore.queue.async { Backup.sync(Backup.keyboard + Backup.group) } }
-        observers.forEach(Dictation.stopObserving)
+        observers.forEach(KeyboardSignal.stopObserving)
         observers = []
     }
 
@@ -682,6 +700,7 @@ open class FullKeyboardViewController: UIInputViewController {
         quicklinksPanel.reset()
         if hasFullAccess { chats.reload() }
         if hapticsEnabled { haptics.start() }
+        notify(.settingsChanged)
         render()
     }
 
@@ -724,15 +743,10 @@ open class FullKeyboardViewController: UIInputViewController {
         if textDocumentProxy.field != field {
             field = textDocumentProxy.field
             engine.leaveField()
-            extensions.forEach { $0.fieldChanged(to: field) }
-            if let kept = Dictation.takeDraft() {
-                if let field, kept.field == field {
-                    engine.resume(kept.draft)
-                } else {
-                    Dictation.leave(kept.draft.outcomes(sent: false))
-                }
-            }
-            keepDictations()
+            notify(
+                .fieldChanged(
+                    field, outcomes: engine.takeDictations(),
+                    resume: { [weak self] in self?.engine.resume($0) }))
             if let field, let kept = Self.keptChat.read().value {
                 let process = KeyboardHost.process(of: self)
                 let opens = kept.opens(in: field, of: process)
@@ -744,7 +758,7 @@ open class FullKeyboardViewController: UIInputViewController {
                 if hasFullAccess, opens {
                     // Kept until the photos are allowed, since the keyboard can come back to the app before iikb has
                     // even opened, as on the iPad, and the return after iOS answers still has to find the chat.
-                    askedFrom = Dictation.photosAllowed ? nil : kept.askedFrom
+                    askedFrom = KeyboardSignal.photosAllowed ? nil : kept.askedFrom
                     drafts = kept.drafts
                     photos.restore(kept.photos ?? [])
                     openChat(kept.text, at: kept.chat, keysUp: kept.keysUp)
@@ -760,7 +774,8 @@ open class FullKeyboardViewController: UIInputViewController {
             saveMemory()
             saveTyping()
             keepLog()
-            keepDictations()
+            let outcomes = engine.takeDictations()
+            if !outcomes.isEmpty { notify(.fieldSent(outcomes: outcomes)) }
         }
         TouchTrace.shared.record(report, host: textDocumentProxy.documentContextBeforeInput?.count ?? 0, known: known)
         render()
@@ -775,10 +790,6 @@ open class FullKeyboardViewController: UIInputViewController {
 
     private func saveMemory() {
         if let memory = engine.corrector?.memory { memoryStore.save(memory, sharing: hasFullAccess) }
-    }
-
-    private func keepDictations() {
-        Dictation.leave(engine.takeDictations())
     }
 
     private func saveTyping() {
@@ -934,10 +945,12 @@ open class FullKeyboardViewController: UIInputViewController {
         suggestionBar.update(edits: menuShown && panel == nil ? edits : nil, theme: theme)
         suggestionBar.update(paste: menuShown ? nil : engine.pasteOffer, theme: theme)
         placeMic()
+        let inputStatus = input?.status ?? InputStatus()
+        let micPhase = MicButton.Phase(inputStatus.phase)
         suggestionBar.update(
-            mic: voice.phase, recorded: voice.recorded, saved: voice.writing, waitingFor: voice.waiting,
+            mic: micPhase, recorded: inputStatus.recorded, saved: inputStatus.writing, waitingFor: inputStatus.waiting,
             notice: notice ?? hint, theme: theme)
-        keyMic.show(voice.phase, theme: theme)
+        keyMic.show(micPhase, theme: theme)
         var shown = metrics
         if inPlace {
             shown.toolbar.results = PanelView.results(
@@ -956,8 +969,9 @@ open class FullKeyboardViewController: UIInputViewController {
     /// where a dictation started in the app still shows in the bar.
     private func placeMic() {
         let keysShown = !panelInKeysPlace && !menuShown
-        suggestionBar.micInBar = engine.settings.dictationButton && !(keyed && keysShown)
-        keyMic.isHidden = !keyed
+        let showsInput = input != nil && engine.settings.dictationButton
+        suggestionBar.micInBar = showsInput && !(keyed && keysShown)
+        keyMic.isHidden = !(keyed && showsInput)
     }
 
     /// The bar's tools: on iPad the emoji's, where the emoji key is on, then your actions where the bar shows them
@@ -1069,7 +1083,7 @@ open class FullKeyboardViewController: UIInputViewController {
     /// the chat opens again as you left it; only from an app iikb can bring you back to.
     private func allowPhotos() {
         updateHost()
-        guard KeyboardHost.returns(to: hostApp, apps: knownApps) else {
+        guard KeyboardHost.returns(to: hostApp, apps: apps) else {
             notice = "Opening iikb would close this. Turn on photos from Chats in another app."
             return render()
         }
@@ -1200,14 +1214,14 @@ open class FullKeyboardViewController: UIInputViewController {
         hostAway = true
         clearStuckInput()
         KeyboardHealth.hidden(self)
-        extensions.forEach { $0.hostLeft() }
+        notify(.hostLeft)
     }
 
     @objc private func hostCameBack() {
         hostAway = false
         guard appeared else { return }
         KeyboardHealth.hostCameBack(self, in: hostApp)
-        extensions.forEach { $0.hostCameBack(in: field) }
+        notify(.hostCameBack(field: field))
     }
 
     /// While the space bar trackpad is held the bar keeps what it showed, as Apple's does, and ranks once it's let go.
@@ -1261,7 +1275,9 @@ open class FullKeyboardViewController: UIInputViewController {
         case .trigger(let key) where key.action == .nextKeyboard:
             return advanceToNextInputMode()
         case .trigger(let key) where key.action == .dictate:
-            return voice.toggle()
+            updateHost()
+            input?.tap()
+            return
         case .trigger(let key)
         where key.action == .return && keysUp && line == nil && engine.panel != nil && engine.panel != .form:
             return lowerKeys()
@@ -1320,7 +1336,7 @@ open class FullKeyboardViewController: UIInputViewController {
         guard line == nil else { return }
         menuOpen = false
         self.keysUp = keysUp
-        closePanels(in: host)
+        closePanels(in: hostDocument)
         engine.leaveField()
         let line = LineDocument(text)
         self.line = line
@@ -1465,34 +1481,40 @@ open class FullKeyboardViewController: UIInputViewController {
 }
 
 extension FullKeyboardViewController: KeyboardSurface {
+    var fullAccess: Bool { hasFullAccess }
+
     var settings: KeyboardSettings { engine.settings }
 
-    func currentApp() -> String? {
-        updateHost()
-        return hostApp
+    var host: HostApp {
+        HostApp(bundleID: hostApp, canReturn: KeyboardHost.returns(to: hostApp, apps: apps))
     }
 
-    var knownApps: [String] { apps }
-
-    var fieldIsPrivate: Bool { hostField.isPrivate }
-
-    var appearance: UInt64 { keyboard }
-
-    var app: String? { hostApp }
-
-    func write(_ event: KeyboardEvent) {
-        engine.handle(event, in: document)
+    func write(_ write: Write) {
+        if case .text = write { feedback(.input) }
+        engine.write(write, in: document)
     }
 
-    func hear(_ level: Float, recorded: Double) {
-        suggestionBar.hear(level, recorded: recorded)
+    func say(_ notice: String?) {
+        self.notice = notice
     }
 
-    func redraw() {
+    func changed() {
         render()
     }
 
-    func closeMenu() {
-        menuOpen = false
+    func show(_ panel: Panel?) {
+        if let panel {
+            show(panel, backToMenu: true)
+        } else {
+            menuOpen = false
+        }
+    }
+
+    func attach(_ child: UIView) {
+        if child.superview !== view { view.addSubview(child) }
+    }
+
+    func detach(_ child: UIView) {
+        if child.superview === view { child.removeFromSuperview() }
     }
 }

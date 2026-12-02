@@ -7,7 +7,20 @@ import UIKit
 /// app writes a dictation down a spinner, or what its `stopAnimation` shows, takes the glyph's place, and a tap still starts the next one. Tap to start or
 /// stop; only the app turns the microphone off.
 public final class MicButton: UIControl {
-    public enum Phase { case off, on, starting, listening, writing }
+    public enum Phase {
+        case off, on, starting, listening, writing
+
+        public init(_ phase: InputStatus.Phase) {
+            self =
+                switch phase {
+                case .off: .off
+                case .on: .on
+                case .starting: .starting
+                case .listening: .listening
+                case .writing: .writing
+                }
+        }
+    }
 
     /// The face's corner radius, where it takes a key's shape; otherwise round.
     var corner: CGFloat? {

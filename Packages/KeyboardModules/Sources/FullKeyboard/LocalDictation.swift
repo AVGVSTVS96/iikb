@@ -60,7 +60,8 @@ final class LocalDictation {
         weak var dictation: LocalDictation?
     }
 
-    private let host: UIView
+    private let attachView: (UIView) -> Void
+    private let detachView: (UIView) -> Void
     private let id: KeyboardDictation.Keyboard
     private var field: String?
 
@@ -83,8 +84,9 @@ final class LocalDictation {
 
     private static var now: Double { Date.now.timeIntervalSinceReferenceDate }
 
-    init(host: UIView) {
-        self.host = host
+    init(attach: @escaping (UIView) -> Void, detach: @escaping (UIView) -> Void) {
+        self.attachView = attach
+        self.detachView = detach
         Self.count += 1
         id = Self.count
         Self.keyboards = Self.keyboards.filter { $0.value.dictation != nil }
@@ -228,10 +230,10 @@ final class LocalDictation {
             let capture = capture ?? WebCapture()
             self.capture = capture
             capture.onReleased = { run(state.released()) }
-            if let host = keyboard(id)?.host { capture.attach(to: host) }
+            if let kb = keyboard(id) { capture.attach(using: kb.attachView) }
             allowHaptics()
         case .detach(let id):
-            if let host = keyboard(id)?.host { capture?.detach(from: host) }
+            if let kb = keyboard(id) { capture?.detach(using: kb.detachView) }
         case .readAudio(let take):
             readAudio(take)
         case .startCapture(let take):
@@ -607,13 +609,13 @@ private final class WebCapture: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         webView.loadHTMLString(Self.page, baseURL: Self.origin)
     }
 
-    func attach(to host: UIView) {
-        if webView.superview !== host { host.addSubview(webView) }
+    func attach(using attach: (UIView) -> Void) {
+        attach(webView)
     }
 
-    /// Out of `host`, unless another keyboard has it now.
-    func detach(from host: UIView) {
-        if webView.superview === host { webView.removeFromSuperview() }
+    /// Out of the host view, unless another keyboard has it now.
+    func detach(using detach: (UIView) -> Void) {
+        detach(webView)
     }
 
     /// Hears from the input WebKit labels `microphone`, else the built-in one.
