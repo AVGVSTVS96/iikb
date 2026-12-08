@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs a simulator check on one of GitHub's free Macs (.github/workflows/sim.yml) and copies its shots/raw/ back:
-# scripts/ci 'OPEN=1 scripts/looktest'. It runs this checkout's tree, uncommitted changes included, pushed as a
+# scripts/ci 'OPEN=1 scripts/menushots'. It runs this checkout's tree, uncommitted changes included, pushed as a
 # signed commit on a branch of its own (ci/…) that's deleted after; scripts/verify runs main's last commit instead.
 # Prints the run's link, then the command's output once it ends, and exits as it did.
 set -euo pipefail

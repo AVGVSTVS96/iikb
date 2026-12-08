@@ -6,7 +6,7 @@ Each module has an AGENTS.md beside its code. Read it before you change that mod
 
 ## Working here
 
-- Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: `check` on each push (about 5 minutes), and the XCUITest suite and screen comparison each night, never on a push.
+- Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: `check` on each push (about 5 minutes), and each night the few XCUITests only the installed keyboard can pass (`scripts/verify`) and the screen comparison, never on a push.
 - Commit straight to main. A push to main puts the build on the install link by itself, and his phone may install it automatically. Never install on his devices yourself.
 - Prove a change with the `verify` skill (`.claude/skills/verify`).
 - If people would notice the change in the app or keyboard, add a `Changelog:` trailer: one short line.
@@ -36,3 +36,4 @@ Anything a test, a type or a lint enforces is not listed here: its error message
 - Never use a Bluetooth microphone unless one is picked in Settings › Microphone.
 - Restore a backup only once the device has a build from the link.
 - Comments only for a footgun from outside iikb: one `WARNING:` line, with a link if there is one. Tests have no fixed sleeps, doubles, retries or raised timeouts.
+- Behavior is tested in process (`KeyboardCoreTests`, else `KeyboardUITests`); a UI test is only for what the installed extension alone shows (`UITests/ExtensionTests.swift`).
