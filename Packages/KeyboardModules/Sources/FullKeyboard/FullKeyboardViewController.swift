@@ -56,7 +56,7 @@ open class FullKeyboardViewController: UIInputViewController {
         panel.app = { [unowned self] in hostApp }
         panel.onCopied = { [unowned self] in clipboard.skip(changeCount: $0) }
         panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
-        panel.changed = { [unowned self] in noticed(panel.notice) }
+        panel.changed = { [unowned self, unowned panel] in noticed(panel.notice) }
         panel.clearSearch = { [unowned self] in handle(.panel(.gif)) }
         return panel
     }
@@ -65,7 +65,7 @@ open class FullKeyboardViewController: UIInputViewController {
         panel.fullAccess = { [unowned self] in hasFullAccess }
         panel.onPaste = { [unowned self] in paste($0) }
         panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
-        panel.changed = { [unowned self] in noticed(panel.notice) }
+        panel.changed = { [unowned self, unowned panel] in noticed(panel.notice) }
         panel.length = { [unowned self] in engine.settings.clipboardLength }
         return panel
     }()
@@ -455,7 +455,8 @@ open class FullKeyboardViewController: UIInputViewController {
                 fieldLines.check(app: hostApp, process: KeyboardHost.process(of: self), before: engine.text.before)
             }
         }
-        fieldLines.apply = { [unowned self] offset in
+        fieldLines.apply = { [weak self] offset in
+            guard let self else { return }
             if engine.handle(.cursor(offset: offset), in: document) { render() }
         }
         keyboardView.globeTarget = { [unowned self] control in
@@ -584,7 +585,7 @@ open class FullKeyboardViewController: UIInputViewController {
         KeyboardHealth.appeared(self, in: hostApp)
         syncWithDocument()
         fieldLines.check(app: hostApp, process: KeyboardHost.process(of: self), before: engine.text.before)
-        firstFrame.next { [unowned self] in drewFirstFrame() }
+        firstFrame.next { [weak self] in self?.drewFirstFrame() }
         stopSystemGesturesDelayingTouches()
         TouchTrace.shared.watch(view.window)
     }

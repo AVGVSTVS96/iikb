@@ -90,13 +90,53 @@ struct KeyboardControllerTests {
         #expect(Set(now) == ["iikb.look.theme.mechanical", "iikb.look.stop.drain"])
         #expect(!keyboard.menu.isHidden, "the menu stays open")
     }
+
+    /// iOS frees the keyboards it kept behind apps, now and then with a request of theirs still out: one freed while
+    /// KLIPY's trending GIFs are on their way leaves nothing behind for the answer to reach.
+    @Test func aFreedKeyboardLeavesNothingForItsRequestsToReach() async throws {
+        weak var freed: Keyboard?
+        weak var clipboard: UIView?
+        weak var gifs: UIView?
+        do {
+            let keyboard = try Keyboard()
+            keyboard.allowsFullAccess = true
+            keyboard.bar.onTool(.clipboard)
+            clipboard = Keyboard.find(ClipboardPanel.self, in: keyboard.view)
+            keyboard.bar.onTool(.gif)
+            gifs = try #require(Keyboard.find(GifPanel.self, in: keyboard.view), "the GIF panel needs the KLIPY key")
+            freed = keyboard
+        }
+        #expect(clipboard != nil)
+        for _ in 0..<600 where freed != nil || clipboard != nil || gifs != nil { await Frame.next() }
+        #expect(freed == nil && clipboard == nil && gifs == nil, "a freed keyboard's panels go with it")
+    }
 }
 
-/// The keyboard, loaded and shown over a `Field`, with Full Access as the test sets it. Each is kept for the run, as iOS
-/// keeps a shown keyboard's controller: what it started answers after the test that made it ends.
+/// The display's next frame, as a `CADisplayLink` sees it.
+@MainActor
+private final class Frame: NSObject {
+    private var drawn: CheckedContinuation<Void, Never>?
+
+    static func next() async {
+        let frame = Frame()
+        await withCheckedContinuation { frame.drawn = $0 }
+    }
+
+    private override init() {
+        super.init()
+        CADisplayLink(target: self, selector: #selector(drew)).add(to: .main, forMode: .common)
+    }
+
+    @objc private func drew(_ link: CADisplayLink) {
+        link.invalidate()
+        drawn?.resume()
+        drawn = nil
+    }
+}
+
+/// The keyboard, loaded and shown over a `Field`, with Full Access as the test sets it.
 @MainActor
 private final class Keyboard: FullKeyboardViewController {
-    private static var shown: [Keyboard] = []
     let field: Field
     var allowsFullAccess = false
 
@@ -112,7 +152,6 @@ private final class Keyboard: FullKeyboardViewController {
         endAppearanceTransition()
         textDidChange(nil)
         view.layoutIfNeeded()
-        Self.shown.append(self)
         _ = try #require(Self.find(KeyboardView.self, in: view), "the keys are drawn")
     }
 
