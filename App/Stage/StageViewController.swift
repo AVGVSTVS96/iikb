@@ -98,6 +98,7 @@
             view.layoutIfNeeded()
             Task {
                 for step in stage.steps { keyboard.stage(step) }
+                // timer: a stage scene settling
                 try? await Task.sleep(for: .seconds(stage.chats ? 3 : 1.5))
                 ready.isHidden = false
                 UIAccessibility.post(notification: .layoutChanged, argument: nil)
