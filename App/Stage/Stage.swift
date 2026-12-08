@@ -5,9 +5,9 @@
     import UIKit
 
     /// The keyboard in a named scene, drawn in the app's own window, so it can be looked at without turning it on in
-    /// Settings or a UI test (`-iikbStage <scene>`, `scripts/expo shots`): the real `FullKeyboardViewController` docked
-    /// under a made-up field, with made-up clipboard, transcripts, snippets and chats, taken into the scene by the steps
-    /// a finger would take. Only the simulator build made by `scripts/expo build` has it (Package.swift's `stage`).
+    /// Settings or a UI test (`-iikbStage <scene>`, scripts/stage): the real `FullKeyboardViewController` docked under a
+    /// made-up field, with made-up clipboard, transcripts, snippets and chats, taken into the scene by the steps a finger
+    /// would take. Only the stage's builds have it (`STAGE`: scripts/stage's on a Mac, scripts/expo's here).
     struct Stage {
         var text = "Coffee at "
         var settings: (inout KeyboardSettings) -> Void = { _ in }
@@ -25,47 +25,57 @@
             return scenes.first { $0.name == name }
         }
 
-        /// Every scene, in the order `scripts/expo shots all` shoots them.
+        /// Every scene, in the order they're shot, named as scripts/parity has named its screens since before the stage.
         static let scenes: [(name: String, stage: Stage)] = [
-            ("letters", Stage()),
-            ("shift", Stage(steps: [.press(.shift)])),
-            ("caps", Stage(steps: [.press(.shift, taps: 2)])),
-            ("numbers", Stage(steps: [.press(.layer(.numbers))])),
-            ("symbols", Stage(steps: [.press(.layer(.numbers)), .press(.layer(.symbols))])),
-            ("typing", Stage(text: "", steps: [.type("Coffee at th")])),
-            ("autocorrect", Stage(text: "", steps: [.type("Coffee at teh")])),
-            ("autocorrected", Stage(text: "", steps: [.type("Coffee at teh ")])),
-            ("suggestions-off", Stage(text: "", settings: { $0.predictiveText = false }, steps: [.type("the")])),
+            ("keyboard-letters", Stage()),
+            ("keyboard-shift", Stage(steps: [.press(.shift)])),
+            ("keyboard-caps", Stage(steps: [.press(.shift, taps: 2)])),
+            ("keyboard-numbers", Stage(steps: [.press(.layer(.numbers))])),
+            ("keyboard-symbols", Stage(steps: [.press(.layer(.numbers)), .press(.layer(.symbols))])),
+            ("keyboard-typing", Stage(text: "", steps: [.type("Coffee at th")])),
+            ("keyboard-autocorrect", Stage(text: "", steps: [.type("Coffee at teh")])),
+            ("keyboard-autocorrected", Stage(text: "", steps: [.type("Coffee at teh ")])),
+            (
+                "keyboard-suggestions-off",
+                Stage(text: "", settings: { $0.predictiveText = false }, steps: [.type("the")])
+            ),
+            ("keyboard-number-row", Stage(settings: { $0.numberRow = true })),
+            ("keyboard-one-handed-left", Stage(settings: { $0.oneHanded = .left })),
+            ("keyboard-one-handed-right", Stage(settings: { $0.oneHanded = .right })),
+            ("keyboard-theme-clear", Stage(settings: { $0.theme = .clear })),
+            ("keyboard-theme-physical", Stage(settings: { $0.theme = .physical })),
+            ("keyboard-theme-mechanical", Stage(settings: { $0.theme = .mechanical })),
+            ("keyboard-theme-classic", Stage(settings: { $0.theme = .classic })),
             ("menu", Stage(steps: [.more])),
+            ("menu-end", Stage(steps: [.more, .menuEnd])),
             ("emoji", Stage(steps: [.panel(.emoji)])),
+            ("emoji-keys", Stage(steps: [.panel(.emoji), .raiseKeys])),
             ("emoji-search", Stage(steps: [.panel(.emoji), .raiseKeys, .type("pizza")])),
+            ("gif", Stage(steps: [.panel(.gif)])),
+            ("gif-keys", Stage(steps: [.panel(.gif), .raiseKeys])),
+            ("gif-search", Stage(steps: [.panel(.gif), .raiseKeys, .type("cat")])),
             ("clipboard", Stage(steps: [.panel(.clipboard)])),
+            ("clipboard-keys", Stage(steps: [.panel(.clipboard), .raiseKeys])),
             ("clipboard-search", Stage(steps: [.panel(.clipboard), .raiseKeys, .type("sight")])),
             ("transcripts", Stage(steps: [.panel(.transcripts)])),
+            ("transcripts-keys", Stage(steps: [.panel(.transcripts), .raiseKeys])),
             ("transcripts-search", Stage(steps: [.panel(.transcripts), .raiseKeys, .type("the")])),
             ("snippets", Stage(steps: [.panel(.snippets)])),
             ("quicklinks", Stage(steps: [.panel(.quicklinks)])),
             ("text-styles", Stage(text: "Dinner for four was 21 ", steps: [.panel(.textStyles)])),
             ("change-case", Stage(text: "Dinner for four was 21 ", steps: [.panel(.changeCase)])),
-            ("chats-shelf", Stage(chats: true, steps: [.more])),
-            ("chat", Stage(chats: true, steps: [.panel(.chats)])),
-            ("chat-keys", Stage(chats: true, steps: [.panel(.chats), .raiseKeys])),
-            ("chat-typing", Stage(chats: true, steps: [.panel(.chats), .raiseKeys, .type("ok see you there")])),
-            ("mic-listening", Stage(mic: .init(listening: true), steps: Stage.voice)),
-            ("mic-writing", Stage(mic: .init(writing: [6.4]))),
-            ("mic-waiting", Stage(mic: .init(writing: [6.4, 3.1, 9.8], waiting: "Model loading…"))),
-            ("record-key", Stage(settings: { $0.micKey = true })),
+            ("panel-chat-shelf", Stage(chats: true, steps: [.more])),
+            ("panel-chat", Stage(chats: true, steps: [.panel(.chats)])),
+            ("panel-chat-keys", Stage(chats: true, steps: [.panel(.chats), .raiseKeys])),
+            ("panel-chat-typing", Stage(chats: true, steps: [.panel(.chats), .raiseKeys, .type("ok")])),
+            ("dictation-listening", Stage(mic: .init(listening: true), steps: Stage.voice)),
+            ("dictation-writing", Stage(mic: .init(writing: [6.4]))),
+            ("dictation-waiting", Stage(mic: .init(writing: [6.4, 3.1, 9.8], waiting: "Model loading…"))),
+            ("dictation-record-key", Stage(settings: { $0.micKey = true })),
             (
-                "record-key-listening",
+                "dictation-record-key-listening",
                 Stage(settings: { $0.micKey = true }, mic: .init(listening: true), steps: Stage.voice)
             ),
-            ("one-handed-left", Stage(settings: { $0.oneHanded = .left })),
-            ("one-handed-right", Stage(settings: { $0.oneHanded = .right })),
-            ("number-row", Stage(settings: { $0.numberRow = true })),
-            ("theme-clear", Stage(settings: { $0.theme = .clear })),
-            ("theme-physical", Stage(settings: { $0.theme = .physical })),
-            ("theme-mechanical", Stage(settings: { $0.theme = .mechanical })),
-            ("theme-classic", Stage(settings: { $0.theme = .classic })),
         ]
 
         /// Seven seconds of a voice, as `LaunchOptions.speak` gives the app's bar.

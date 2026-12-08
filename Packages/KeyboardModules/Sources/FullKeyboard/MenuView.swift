@@ -155,3 +155,12 @@ final class MenuView: UIView {
         }
     }
 }
+
+#if STAGE
+    extension MenuView {
+        func scrollToEnd() {
+            layoutIfNeeded()
+            scroll.contentOffset.y = max(scroll.contentSize.height - scroll.bounds.height, 0)
+        }
+    }
+#endif

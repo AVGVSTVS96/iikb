@@ -101,7 +101,40 @@
                 try? await Task.sleep(for: .seconds(stage.chats ? 3 : 1.5))
                 ready.isHidden = false
                 UIAccessibility.post(notification: .layoutChanged, argument: nil)
+                writeOutline()
             }
+        }
+
+        /// What scripts/screens.py places in a shot (`<screen>.json`): each field and each element with an identifier
+        /// or a label, its frame in points and whether it's a field or holds one, the window first. Written as the scene
+        /// is ready, so its file tells scripts/stage when to shoot.
+        private func writeOutline() {
+            guard let window = view.window else { return }
+            var elements: [[String: Any]] = []
+            func add(_ id: String?, _ label: String?, input: Bool, _ frame: CGRect) {
+                let box = [frame.minX, frame.minY, frame.width, frame.height].map { ($0 * 2).rounded() / 2 }
+                elements.append(["id": id ?? "", "label": label ?? "", "input": input, "frame": box])
+            }
+            func walk(_ view: UIView) {
+                guard !view.isHidden, view.alpha > 0.01 || view === ready else { return }
+                let id = view.accessibilityIdentifier ?? ""
+                let isField = { (view: UIView) in view is UITextField || view is UITextView }
+                let input = isField(view) || view.subviews.contains(where: isField)
+                if input || !id.isEmpty || (view.isAccessibilityElement && !(view.accessibilityLabel ?? "").isEmpty) {
+                    add(id, view.accessibilityLabel, input: input, view.convert(view.bounds, to: window))
+                }
+                for case let element as UIAccessibilityElement in view.accessibilityElements ?? [] {
+                    add(
+                        element.accessibilityIdentifier, element.accessibilityLabel, input: false,
+                        element.accessibilityFrame)
+                }
+                view.subviews.forEach(walk)
+            }
+            add("", "", input: false, window.bounds)
+            walk(window)
+            guard let data = try? JSONSerialization.data(withJSONObject: elements) else { return }
+            // file: the scene's outline, which scripts/stage waits for
+            try? data.write(to: URL.temporaryDirectory.appending(path: "stage.json"), options: .atomic)
         }
 
         private func showText() {

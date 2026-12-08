@@ -2,7 +2,7 @@ App
 Keyboard
 Packages/KeyboardModules/Sources
 project.yml
-UITests/ParityShots.swift
+scripts/stage
 scripts/parity
 scripts/sim
 scripts/clock.c

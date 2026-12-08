@@ -1,4 +1,5 @@
-# Which screens main changed since the night before: scripts/parity's screens with the clock stopped, shot in parts side
+# Which screens main changed since the night before: scripts/parity's screens with the clock stopped (the keyboard's from
+# its stage, scripts/stage), shot in parts side
 # by side on GitHub's Macs, then compared with the last run's by scripts/screens.py. It runs each night, and only when
 # something in scripts/screens.paths changed; a change to the keyboard alone leaves the app's pages out (they carry
 # over from the last run). Run by hand on a branch, it compares the branch with main's last run.
@@ -35,14 +36,14 @@ jobs:
               gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq '.artifacts[].name' | grep -qxE 'screens|shot-.*' &&
                 git cat-file -e "$sha^{commit}" 2>/dev/null && { echo "$run $sha"; break; }
             done || true)
-          parts='["light", "dark", "app", "chats"]'
+          parts='["light", "dark", "app"]'
           if [ -n "$last" ]; then
             drawn=$(git diff --name-only "${last#* }" HEAD -- $(cat scripts/screens.paths))
             if [ -z "$drawn" ] && [ "${{ github.event_name }}" = schedule ]; then
               parts='[]'
             # The keyboard's shots have the app behind them, so only a change to the keyboard alone leaves the app's out.
             elif [ -n "$drawn" ] && ! grep -qvE '^(Keyboard|Packages/KeyboardModules/Sources/FullKeyboard)/' <<<"$drawn"; then
-              parts='["light", "dark", "chats"]'
+              parts='["light", "dark"]'
             fi
           fi
           echo "run=${last% *}" >>"$GITHUB_OUTPUT"
@@ -69,14 +70,6 @@ jobs:
         with:
           name: shot-${{ matrix.part }}
           path: shots/raw/parity/
-          if-no-files-found: ignore
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: logs-${{ matrix.part }}
-          path: |
-            build/uitest/*.log
-            build/uitest/*.ips
           if-no-files-found: ignore
   compare:
     needs: [plan, shoot]
