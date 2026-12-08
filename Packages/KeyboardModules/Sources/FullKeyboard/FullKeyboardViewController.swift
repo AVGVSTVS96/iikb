@@ -1518,3 +1518,47 @@ extension FullKeyboardViewController: KeyboardSurface {
         if child.superview === view { child.removeFromSuperview() }
     }
 }
+
+#if STAGE
+    /// What the app's stage (App/Stage) does to the keyboard it draws, each as a finger would.
+    public enum StageStep: Sendable {
+        /// A key that acts as it goes down, like shift or a layer key, pressed and let go.
+        case press(KeyAction, taps: Int = 1)
+        /// Each character tapped at the middle of its key.
+        case type(String)
+        /// The More button.
+        case more
+        /// A panel opened from the menu, or a chat from its shelf.
+        case panel(Panel)
+        /// A tap on the open panel's field, which brings the keys up.
+        case raiseKeys
+        /// A voice's loudness, with the seconds recorded so far, as the app publishes it.
+        case hear(Float, recorded: Double)
+    }
+
+    extension FullKeyboardViewController {
+        public func stage(_ step: StageStep) {
+            switch step {
+            case .press(let action, let taps):
+                handle(.down(Key(action), tapCount: taps))
+                handle(.up(Key(action)))
+            case .type(let text):
+                for character in text.map(String.init) {
+                    let key = character == " " ? Key(.space) : Key.character(character.lowercased())
+                    let frame = engine.corrector?.grid.rows.joined().first { $0.key.action == key.action }?.frame
+                    let center = frame.map { (x: $0.x + $0.width / 2, y: $0.y + $0.height / 2) } ?? (x: 0, y: 0)
+                    handle(.type(key, Tap(x: center.x, y: center.y, key: character)))
+                }
+            case .more:
+                toggleMenu()
+            case .panel(let panel):
+                show(panel, backToMenu: true)
+            case .raiseKeys:
+                raiseKeys()
+            case .hear(let level, let recorded):
+                suggestionBar.hear(level, recorded: recorded)
+                keyMic.hear(level)
+            }
+        }
+    }
+#endif

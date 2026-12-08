@@ -7,6 +7,7 @@ Each module has an AGENTS.md beside its code. Read it before you change that mod
 ## Working here
 
 - Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: `check` on each push (about 5 minutes), and each night the few XCUITests only the installed keyboard can pass (`scripts/verify`) and the screen comparison, never on a push.
+- To look at the keyboard, shoot its stage: the simulator build's app draws the real keyboard in its own window in a named scene (App/Stage: the layers, typing, the menu, every panel but GIFs, Chats, the mic's states, one-handed, the themes), from made-up data, light and dark, with nothing to turn on in Settings. A new state of the keyboard gets a scene there.
 - Commit straight to main. A push to main puts the build on the install link by itself, and his phone may install it automatically. Never install on his devices yourself.
 - Prove a change with the `verify` skill (`.claude/skills/verify`).
 - If people would notice the change in the app or keyboard, add a `Changelog:` trailer: one short line.
@@ -17,6 +18,7 @@ scripts/coretest           # KeyboardCore's tests, here (~25 s)
 scripts/check              # builds everything for iPhone, here (a few minutes; one at a time)
 scripts/format             # swift format
 bun run check              # TypeScript: lint, format, types, tests
+scripts/expo build && scripts/expo shots /tmp/shots menu chat   # stage scenes, light and dark, then stops (all: every scene, ~9 min)
 scripts/expo build && scripts/expo start -iikbFocus YES   # iikb on an Expo iOS simulator
 scripts/expo keyboard                                     # turns iikb on there, with Full Access, and brings up its keys
 scripts/expo do screenshot /tmp/x.png                      # any agent-device command on it; then scripts/expo stop
