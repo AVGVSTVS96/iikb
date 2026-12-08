@@ -38,7 +38,7 @@ listing() {
   jq -r "$1" "$runs" 2>/dev/null
 }
 # GitHub's five Macs take queued runs in no set order, so runs wait here, one at a time, while two wait there: main's
-# check, which a push starts without scripts/ci, then finds a short queue.
+# nightly check, which starts without scripts/ci, then finds a short queue.
 exec 8>"${runs%.json}.gate"
 flock 8
 queued() { listing '[.[] | select(.status != "completed" and .status != "in_progress")] | length'; }

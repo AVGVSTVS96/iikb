@@ -6,7 +6,7 @@ Each module has an AGENTS.md beside its code. Read it before you change that mod
 
 ## Working here
 
-- Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: push checks, and the XCUITest suite until it runs on Expo.
+- Everything builds on this Linux box with xtool, the simulator build included. Simulators are Expo's cloud iOS simulators, driven from here with `scripts/expo`: build here, start one in a minute, tap and screenshot with agent-device, stop it (it bills by the minute). GitHub's Actions are CI: `check` on each push (about 5 minutes), and the XCUITest suite and screen comparison each night, never on a push.
 - Commit straight to main. A push to main puts the build on the install link by itself, and his phone may install it automatically. Never install on his devices yourself.
 - Prove a change with the `verify` skill (`.claude/skills/verify`).
 - If people would notice the change in the app or keyboard, add a `Changelog:` trailer: one short line.
