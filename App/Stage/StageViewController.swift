@@ -13,7 +13,8 @@
         private let text = UILabel()
         private let glass = UIVisualEffectView(effect: UIGlassEffect())
         private let ready = UIView()
-        private lazy var updates = UIUpdateLink(view: view)
+        private var updates: UIUpdateLink?
+        private var waiting: String?
         private lazy var bottom = keyboard.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
 
         init(_ stage: Stage) {
@@ -94,24 +95,37 @@
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            guard ready.isHidden, !updates.isEnabled else { return }
+            guard updates == nil else { return }
+            let updates = UIUpdateLink(view: view)
+            self.updates = updates
+            waitFor("first frame")
             var played = false
             updates.requiresContinuousUpdates = true
             updates.addAction(to: .afterUpdateComplete) { [weak self] link, _ in
-                guard let self, keyboard.stageKeyboardReady, !field.telling else { return }
+                guard let self else { return }
+                if let pending = keyboard.stageWaitingFor { return waitFor(pending) }
+                if field.telling { return waitFor("field change") }
                 if !played {
-                    guard !stage.chats || StageChats.shared.listening else { return }
+                    guard !stage.chats || StageChats.shared.listening else { return waitFor("chat service") }
                     played = true
+                    waitFor("scene layout")
                     for step in stage.steps { keyboard.stage(step) }
                     return
                 }
-                guard !stage.chats || keyboard.stageReady(.chats) else { return }
+                guard !stage.chats || keyboard.stageReady(.chats) else { return waitFor("chat contents") }
                 link.isEnabled = false
                 ready.isHidden = false
                 UIAccessibility.post(notification: .layoutChanged, argument: nil)
                 writeOutline()
             }
             updates.isEnabled = true
+        }
+
+        private func waitFor(_ reason: String) {
+            guard waiting != reason else { return }
+            waiting = reason
+            let status = URL.temporaryDirectory.appending(path: "stage-waiting")
+            try? Data(reason.utf8).write(to: status, options: .atomic)  // file: stage diagnostic
         }
 
         /// What scripts/screens.py places in a shot (`<screen>.json`): each field and each element with an identifier

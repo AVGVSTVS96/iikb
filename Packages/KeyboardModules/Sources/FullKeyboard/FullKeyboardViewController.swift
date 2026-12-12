@@ -1369,9 +1369,15 @@ extension FullKeyboardViewController: KeyboardSurface {
     }
 
     extension FullKeyboardViewController {
-        public var stageKeyboardReady: Bool {
-            isShown && !keyboardView.bounds.isEmpty && engine.corrector?.grid.width == keyboardView.bounds.width
-                && clipboard.loaded && engine.emojiCatalog != nil && !ranking && !engine.suggestionsAreStale
+        public var stageWaitingFor: String? {
+            guard isShown else { return "keyboard appearance" }
+            guard !keyboardView.bounds.isEmpty, engine.corrector?.grid.width == keyboardView.bounds.width else {
+                return "key layout"
+            }
+            guard clipboard.loaded else { return "clipboard" }
+            guard engine.emojiCatalog != nil else { return "emoji" }
+            guard !ranking && !engine.suggestionsAreStale else { return "suggestions" }
+            return nil
         }
 
         public func stageReady(_ id: ExtensionID) -> Bool {
