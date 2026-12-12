@@ -79,7 +79,7 @@ SWIFT
   logs=()
   run() {
     local log=$root/build/$1.txt
-    "$runner" --testing-library swift-testing --filter "Evaluation/$2\\(" > "$log" 2>&1 &
+    nice -n 10 "$runner" --testing-library swift-testing --filter "Evaluation/$2\\(" > "$log" 2>&1 &
     pids+=("$!")
     logs+=("$log")
   }

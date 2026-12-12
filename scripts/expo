@@ -16,7 +16,7 @@ case ${1:-} in
 build)
   copy=${IIKB_SIM_COPY:-$HOME/Developer/iikb-sim}
   mkdir -p "$copy" "$(dirname "$archive")"
-  rsync -rlp --checksum --delete --exclude .git --exclude /build --exclude .build --exclude /xtool --exclude /shots ./ "$copy/"
+  rsync -rlp --checksum --delete --exclude .git --exclude /.claude/worktrees --exclude /scratch --exclude /build --exclude .build --exclude /xtool --exclude /shots ./ "$copy/"
   (cd "$copy" && IIKB_STAGE=1 xtool dev build --triple arm64-apple-ios-simulator)
   sdk=$(basename "$(ls -d ~/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator[0-9]*.sdk | sort -V | tail -1)" .sdk)
   /usr/bin/python3 - "$copy/xtool/iikb.app" "${sdk,,}" <<'PY'
