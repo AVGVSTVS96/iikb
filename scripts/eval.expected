@@ -21,8 +21,10 @@ EVAL noise=0.35 keyboard=decoder words=2714 raw=60.4% autocorrect=92.2% top3=96.
 EVAL noise=0.35 keyboard=learning words=2714 raw=60.8% autocorrect=93.8% top3=97.1% next3=30.0% fixed=899 broken=2 ["took→tool", "merger→meter"]
 EVAL owner split=dev sentences=1438 words=9285 raw=96.3% autocorrect=95.0% top3=98.3% fixed=244 broken=362: apostrophe=251 known=7 new=104
 EVAL owner split=dev finalErrors=480 exact=1059/1438
+EVAL owner split=dev ignoringApostrophes finalErrors=205 exact=1265/1438
 EVAL owner split=test sentences=831 words=5149 raw=97.9% autocorrect=95.2% top3=98.7% fixed=61 broken=198: apostrophe=114 known=4 new=80
 EVAL owner split=test finalErrors=274 exact=624/831
+EVAL owner split=test ignoringApostrophes finalErrors=140 exact=733/831
 EVAL people source=enron split=dev people=45 user=learned words=13494 next3=36.2% next1=23.4% letter=60.9%
 EVAL people source=enron split=dev people=45 user=new words=13494 next3=34.3% next1=21.6% letter=58.4%
 EVAL people source=enron split=test people=44 user=learned words=12806 next3=35.5% next1=22.4% letter=58.4%

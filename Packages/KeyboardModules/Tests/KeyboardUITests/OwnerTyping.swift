@@ -53,6 +53,7 @@ extension Evaluation {
         corrector.changeMemory { $0 = memory }
         session.engine.corrector = corrector
         var final = FinishedText()
+        var letters = FinishedText()
         for line in try String(contentsOf: url.appending(path: "text.txt"), encoding: .utf8).split(separator: "\n") {
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
             corrector.app = parts[0].isEmpty ? nil : String(parts[0])
@@ -62,6 +63,8 @@ extension Evaluation {
                 session.type(word, taps: word.filter { grid.key(holding: String($0)) != nil }.map(tap), space: nil)
             }
             final.add(session.document.text, meant: meant)
+            let plain = Self.plain(session.document.text[...]).filter { $0 != "'" }
+            letters.add(plain, meant: meant.map { word in word.filter { $0 != "'" } })
         }
         let score = session.score
         let changed = score.brokenWords.map {
@@ -77,6 +80,7 @@ extension Evaluation {
             "EVAL owner split=\(split) sentences=\(final.sentences) words=\(score.words) raw=\(share(score.raw)) autocorrect=\(share(score.corrected)) top3=\(share(score.topThree)) fixed=\(score.fixed) broken=\(score.broken): apostrophe=\(apostrophe) known=\(known) new=\(score.broken - apostrophe - known)"
         )
         print("EVAL owner split=\(split) \(final)")
+        print("EVAL owner split=\(split) ignoringApostrophes \(letters)")
         if split == "dev" {
             try score.brokenWords.joined(separator: "\n").write(
                 to: url.appending(path: "misses.txt"), atomically: true, encoding: .utf8)
