@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+. "$(dirname "$0")/cpu-share"
 cd "$(dirname "$0")/.."
 root=$PWD
 voice=$root/Packages/Voice/Sources

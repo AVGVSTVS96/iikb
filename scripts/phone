@@ -29,6 +29,7 @@
 # The link keeps the build before it, which scripts/rollback puts back.
 # Usage: scripts/phone [--now] [--rebuild]
 set -e
+. "$(dirname "$0")/cpu-share"
 cd "$(dirname "$0")/.."
 now= rebuild=
 for arg; do
