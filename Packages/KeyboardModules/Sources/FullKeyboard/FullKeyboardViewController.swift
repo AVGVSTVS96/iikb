@@ -460,6 +460,7 @@ open class FullKeyboardViewController: UIInputViewController {
             if let documentPanel, ext.panels.values.contains(where: { $0 === documentPanel }) {
                 leaveDocument(keeping: false)
                 engine.update(hostField.traits)
+                if appeared && !hostAway { input?.destinationChanged() }
             }
             if let panel = engine.panel, panel.owner == type(of: ext).id {
                 closePanels(in: document)
@@ -952,6 +953,7 @@ open class FullKeyboardViewController: UIInputViewController {
         if documentPanel != nil {
             leaveDocument(keeping: false)
             syncWithDocument()
+            input?.destinationChanged()
         } else {
             keysUp = false
             handle(.panel(nil))
@@ -1206,7 +1208,6 @@ open class FullKeyboardViewController: UIInputViewController {
         keysUp = false
         leaveField()
         panelView.open(nil)
-        if !keeping, textDocumentProxy.field == field { input?.destinationChanged() }
     }
 
     /// Opens a link from the keyboard. Apps can't be opened from a keyboard through public API, so this goes through
