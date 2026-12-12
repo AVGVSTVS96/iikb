@@ -64,7 +64,7 @@
             ("quicklinks", Stage(steps: [.panel(.quicklinks)])),
             ("text-styles", Stage(text: "Dinner for four was 21 ", steps: [.panel(.textStyles)])),
             ("change-case", Stage(text: "Dinner for four was 21 ", steps: [.panel(.changeCase)])),
-            ("panel-chat-shelf", Stage(chats: true, steps: [.more])),
+            ("panel-chat-shelf", Stage(chats: true, steps: [.more, .shelf(.chats)])),
             ("panel-chat", Stage(chats: true, steps: [.panel(.chats)])),
             ("panel-chat-keys", Stage(chats: true, steps: [.panel(.chats), .raiseKeys])),
             ("panel-chat-typing", Stage(chats: true, steps: [.panel(.chats), .raiseKeys, .type("ok")])),

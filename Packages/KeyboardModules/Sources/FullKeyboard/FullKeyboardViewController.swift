@@ -1360,6 +1360,7 @@ extension FullKeyboardViewController: KeyboardSurface {
         case more
         /// The open menu scrolled to its end, where Theme and Stop Animation are.
         case menuEnd
+        case shelf(Panel)
         /// A panel opened from the menu, or a chat from its shelf.
         case panel(Panel)
         /// A tap on the open panel's field, which brings the keys up.
@@ -1401,6 +1402,9 @@ extension FullKeyboardViewController: KeyboardSurface {
             case .menuEnd:
                 view.layoutIfNeeded()
                 menuView.scrollToEnd()
+            case .shelf(let panel):
+                view.layoutIfNeeded()
+                menuView.scrollToShelf(panel)
             case .panel(let panel):
                 show(panel, backToMenu: true)
             case .raiseKeys:

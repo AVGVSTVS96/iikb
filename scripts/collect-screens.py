@@ -8,6 +8,25 @@ from pathlib import Path
 from PIL import Image
 
 
+def check_outline(path):
+    elements = json.loads(path.read_text())
+    if not elements:
+        sys.exit(f'Missing window in {path}')
+    _, _, width, height = elements[0]['frame']
+    if width <= 0 or height <= 0:
+        sys.exit(f'Invalid window in {path}')
+    frames = {item['id']: item['frame'] for item in elements if item.get('id')}
+    if path.name.startswith('panel-chat-shelf-'):
+        x, y, w, h = frames.get('iikb.chats.shelf.0', (0, 0, 0, 0))
+        if not (0 <= x < x + w <= width and 0 <= y < y + h <= height):
+            sys.exit(f'First chat card is missing or offscreen in {path}')
+    if path.name.startswith('extensions-off-'):
+        tool = frames.get('iikb.tool.clipboard')
+        word = frames.get('iikb.suggestion.0')
+        if not tool or not word or tool[0] + tool[2] > word[0]:
+            sys.exit(f'The Clipboard button and first suggestion need separate space in {path}')
+
+
 def collect(before, parts, after, planned):
     scripts = Path(__file__).resolve().parent
     scenes = subprocess.check_output([scripts / 'stage', 'list'], text=True).splitlines()
@@ -33,9 +52,7 @@ def collect(before, parts, after, planned):
             shutil.copyfile(png, after / png.name)
             if part != 'app':
                 outline = source / f'{screen}.json'
-                elements = json.loads(outline.read_text())
-                if not elements or not elements[0]['frame'][2]:
-                    sys.exit(f'Missing window frame in {outline}')
+                check_outline(outline)
                 shutil.copyfile(outline, after / outline.name)
     return kept
 

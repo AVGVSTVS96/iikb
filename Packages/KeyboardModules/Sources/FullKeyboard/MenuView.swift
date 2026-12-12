@@ -168,6 +168,13 @@ final class MenuView: UIView {
 
 #if STAGE
     extension MenuView {
+        func scrollToShelf(_ panel: Panel) {
+            layoutIfNeeded()
+            guard let row = shelves.first(where: { $0.panel == panel }) else { return }
+            scroll.contentOffset.y = max(
+                0, min(row.shelf.frame.minY - Self.gap, scroll.contentSize.height - scroll.bounds.height))
+        }
+
         func scrollToEnd() {
             layoutIfNeeded()
             scroll.contentOffset.y = max(scroll.contentSize.height - scroll.bounds.height, 0)
