@@ -140,7 +140,6 @@ struct Transcript: Codable, Identifiable, Hashable {
     /// Writes down the recordings an ended app left without a transcript, kept as not typed, and tells the keyboard.
     /// One that can't be written now waits for the next launch.
     func recover() async {
-        guard VoiceModel.shared.model.accepts(.saved) else { return }
         for file in unwritten {
             guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
                 let samples = try? Recording.read(file)

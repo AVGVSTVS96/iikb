@@ -88,6 +88,12 @@ public nonisolated struct SpeechModel: Identifiable, Sendable, Equatable {
         }
     }
 
+    public func provider(for request: Request) -> Self? {
+        if accepts(request) { return self }
+        if case .saved = request { return .apple }
+        return nil
+    }
+
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
     public static let all: [Self] = [.v3, .ultra, .apple]

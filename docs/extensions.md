@@ -26,7 +26,7 @@ For an engine with weights, follow [Parakeet](../Packages/KeyboardModules/Source
 
 A keyboard engine checks `available` before recording. Use `.managed` for a model the keyboard needs to preload and release under memory pressure. Give it the ID and title of the model that actually runs there. For example, when you pick Ultra, the keyboard can use the smaller v3 while the app uses Ultra.
 
-By default a new model only receives dictations started with it. Enable `acceptsSavedRecordings` for an on-device model that can also recover unfinished recordings and handle Transcribe Again. All models included in iikb run on device. Adding a cloud service would also need a separate opt-in that explains where the audio goes and keeps recovery local.
+By default a new model only receives dictations started with it. Apple Speech recovers unfinished recordings on the device. Set `acceptsSavedRecordings` to let an on-device model handle recovery and Transcribe Again itself. All models included in iikb run on device. Adding a cloud service would also need a separate opt-in that explains where the audio goes and keeps recovery local.
 
 ## Connecting a chat service
 

@@ -125,15 +125,15 @@ public enum ModelState: Equatable, Sendable {
             letGoIfIdle()
         }
         while true {
-            guard model.accepts(request) else { throw CancellationError() }
-            prepare()
-            let model = model
+            let selected = model
+            guard let model = selected.provider(for: request) else { throw CancellationError() }
             do {
                 let write: SpeechModel.Write
                 switch model.app {
                 case .ready(let available):
                     write = available
                 case .load:
+                    prepare()
                     guard let task = preparation else { throw CancellationError() }
                     write = try await task.value
                     guard preparation == task else { continue }
@@ -141,7 +141,7 @@ public enum ModelState: Equatable, Sendable {
                 try Task.checkCancellation()
                 return (try await write(recording), model.title)
             } catch {
-                guard self.model != model else { throw error }
+                guard self.model != selected else { throw error }
             }
         }
     }
