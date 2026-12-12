@@ -44,6 +44,10 @@ nonisolated extension SpeechModel {
 
 For an engine with weights, follow [Parakeet](../Packages/KeyboardModules/Sources/VoiceCore/ParakeetModel.swift). The app can record while the model loads. Report a download fraction or `nil` while loading, then return a function that transcribes one recording. Set `keepWarm` only for engines too slow to reload between sessions.
 
+[Whisper Small](../Packages/Voice/Sources/VoiceModels/WhisperModel.swift) is a complete app-only example. Build with `IIKB_WHISPER=1 xtool dev build` to include it in Settings › Voice. Ordinary builds leave out both the choice and the framework. Picking it downloads 190 MB once. The app checks the weights before each load, keeps them in memory while the mic is on or a recording is being written, and uses them for Transcribe Again. The keyboard opens the app when the mic is off.
+
+On Linux, `scripts/whispertest` builds the same version of whisper.cpp, checks the model download and runs the [Swift decoder](../Packages/Voice/Sources/VoiceWhisper/Whisper.swift) on public recordings, including one longer than Whisper’s 30-second window.
+
 A keyboard engine checks `available` before recording. Use `.managed` for a model the keyboard needs to preload and release under memory pressure. Give it the ID and title of the model that actually runs there. For example, when you pick Ultra, the keyboard can use the smaller v3 while the app uses Ultra.
 
 By default a new model only receives dictations started with it. Apple Speech recovers unfinished recordings on the device. Set `acceptsSavedRecordings` to let an on-device model handle recovery and Transcribe Again itself. All models included in iikb run on device. Adding a cloud service would also need a separate opt-in that explains where the audio goes and keeps recovery local.

@@ -17,7 +17,11 @@ public enum ModelState: Equatable, Sendable {
 }
 
 @Observable public final class VoiceModel {
-    public static let models = SpeechModel.all
+    #if IIKB_WHISPER
+        public static let models = SpeechModel.all + [.whisperSmall]
+    #else
+        public static let models = SpeechModel.all
+    #endif
     public static let shared = VoiceModel()
 
     public private(set) var model: SpeechModel
