@@ -37,20 +37,68 @@ struct KeyboardControllerTests {
             !keyboard.keys.isHidden && keyboard.panel.isHidden, "More from a panel closes it and gives the keys back")
     }
 
+    @Test func turningOffVoiceHidesItsMicAndShelvesAndIgnoresOldActions() throws {
+        let previous = SettingsStore.load()
+        defer { SettingsStore.save(previous) }
+        var settings = KeyboardSettings.initial
+        SettingsStore.save(settings)
+        let oldSession = SettingsStore.voiceSession
+        settings.extensions.remove(.voice)
+        SettingsStore.save(settings)
+        let session = SettingsStore.voiceSession
+        #expect(session != nil && session != oldSession)
+        let keyboard = try Keyboard()
+        #expect(!keyboard.bar.micInBar)
+        keyboard.bar.onMic()
+        #expect(keyboard.notice == nil)
+        keyboard.bar.onTool(.transcripts)
+        #expect(!keyboard.keys.isHidden && keyboard.panel.isHidden)
+        keyboard.bar.onMore()
+        #expect(Keyboard.find(TranscriptsPanel.self, in: keyboard.menu) == nil)
+        keyboard.menu.onOpen(.clipboard)
+        #expect(keyboard.panelInKeysPlace)
+        keyboard.beginAppearanceTransition(false, animated: false)
+        keyboard.endAppearanceTransition()
+        settings.extensions.insert(.voice)
+        SettingsStore.save(settings)
+        #expect(SettingsStore.voiceSession == session)
+        keyboard.beginAppearanceTransition(true, animated: false)
+        keyboard.endAppearanceTransition()
+        keyboard.view.layoutIfNeeded()
+        #expect(keyboard.bar.micInBar)
+        keyboard.bar.onTool(.transcripts)
+        #expect(keyboard.panelInKeysPlace)
+    }
+
     @Test func anActionInTheBarOpensItsPanel() throws {
         let keyboard = try Keyboard()
         keyboard.bar.onTool(.clipboard)
         #expect(keyboard.panelInKeysPlace)
     }
 
+    @Test func onlyTheChatServiceGetsItsTokenWhenLoadingAttachments() throws {
+        let service = ChatAccount(name: "Notes", url: URL(string: "https://example.invalid/chats")!, token: "test")
+        func authorization(_ address: String) throws -> String? {
+            let url = try #require(URL(string: address))
+            return Chats.attachment(url, for: service)?.value(forHTTPHeaderField: "Authorization")
+        }
+        #expect(try authorization("https://example.invalid/photos/a") == "Bearer test")
+        #expect(try authorization("https://media.example.invalid/photos/a") == nil)
+        #expect(try authorization("https://example.invalid:8080/photos/a") == nil)
+        #expect(try authorization("http://example.invalid/photos/a") == nil)
+    }
+
     @Test func aChatsShelfCardOpensItsOwnDocumentAndOnlySendHandsItOver() throws {
         try withChats { account in
             let keyboard = try Keyboard("Host field", fullAccess: true)
+            let host = try #require(keyboard.destinationID)
             keyboard.bar.onMore()
             let shelf = try #require(Keyboard.find(ChatShelf.self, in: keyboard.menu))
             let card = try #require(Keyboard.all(UIControl.self, in: shelf).first { $0.accessibilityLabel == "Two" })
             card.sendActions(for: .touchUpInside)
             let panel = try #require(Keyboard.find(ChatPanel.self, in: keyboard.panel))
+            let second = try #require(keyboard.destinationID)
+            #expect(second != host)
             let box = try #require(Keyboard.find(MessageField.self, in: keyboard.panel))
             #expect(keyboard.panelInKeysPlace && panel.room == .grown && !keyboard.panel.showsBack)
 
@@ -67,10 +115,12 @@ struct KeyboardControllerTests {
             keyboard.write(.text("again"))
             keyboard.changed()
             panel.onPick(0)
+            #expect(keyboard.destinationID != second && keyboard.destinationID != host)
             #expect(panel.line.text.isEmpty)
             panel.onBrowse()
             #expect(keyboard.panelInKeysPlace)
             keyboard.bar.onChat(1)
+            #expect(keyboard.destinationID == second)
             #expect(panel.line.text == "hello\nagain")
 
             box.onSend()
@@ -78,6 +128,7 @@ struct KeyboardControllerTests {
             #expect(message.chat == "two" && message.text == "hello\nagain")
             #expect(panel.line.text.isEmpty)
             keyboard.bar.onMore()
+            #expect(keyboard.destinationID == host)
             #expect(!keyboard.keys.isHidden && keyboard.panel.isHidden)
             keyboard.write(.text("!"))
             #expect(keyboard.field.text == "Host field!")

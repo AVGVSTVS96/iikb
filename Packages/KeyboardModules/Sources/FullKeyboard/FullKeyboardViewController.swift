@@ -557,7 +557,6 @@ open class FullKeyboardViewController: UIInputViewController {
     private func loadSettings() {
         engine.settings = SettingsStore.load(sharing: hasFullAccess)
         configureExtensions()
-        if input == nil { engine.settings.dictationButton = false }
         if !engine.settings.sessionLog { engine.log = nil }
         engine.region = .current
         engine.snippets = SnippetStore.snippets(sharing: hasFullAccess)
@@ -1024,6 +1023,7 @@ open class FullKeyboardViewController: UIInputViewController {
         engine.update(InputTraits())
         engine.documentChanged(document)
         panel.onOpen()
+        input?.destinationChanged()
         render()
     }
 
@@ -1206,6 +1206,7 @@ open class FullKeyboardViewController: UIInputViewController {
         keysUp = false
         leaveField()
         panelView.open(nil)
+        if !keeping, textDocumentProxy.field == field { input?.destinationChanged() }
     }
 
     /// Opens a link from the keyboard. Apps can't be opened from a keyboard through public API, so this goes through
@@ -1290,6 +1291,10 @@ extension FullKeyboardViewController: KeyboardSurface {
     }
 
     var fieldID: String? { field }
+    var destinationID: String? {
+        guard let field, let documentPanel else { return field }
+        return field + "/" + documentPanel.documentID
+    }
 
     func setKeys(up: Bool, replacement: UIView?) {
         keysUp = up
@@ -1309,6 +1314,7 @@ extension FullKeyboardViewController: KeyboardSurface {
         guard let document = documentPanel?.document else { return }
         if switched { leaveField() }
         engine.documentChanged(document)
+        if switched { input?.destinationChanged() }
         render()
     }
 

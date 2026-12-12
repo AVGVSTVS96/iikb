@@ -18,6 +18,7 @@ import UIKit
     private var presented = false
     private var requested: String?
     private var drafts: [String: String] = [:]
+    private var attachments: [String: [UnsentPhoto]] = [:]
     private var askedFrom: Int32?
 
     var panels: [Panel: PanelContent] { [.chats: panel] }
@@ -144,11 +145,15 @@ import UIKit
         let chat = chats.list[index]
         guard chat != chats.open else { return }
         let line = panel.line
-        if let open = chats.open { drafts[open.key] = line.text.isEmpty ? nil : line.text }
+        if let previous = target {
+            drafts[previous] = line.text.isEmpty ? nil : line.text
+            attachments[previous] = photos.attached.isEmpty ? nil : photos.attached
+        }
         line.clear()
         line.insert(drafts.removeValue(forKey: chat.key) ?? drafts.removeValue(forKey: chat.id) ?? "")
         requested = chat.key
         chats.pick(chat)
+        photos.restore(attachments.removeValue(forKey: chat.key) ?? [])
         surface?.documentChanged(switched: true)
         keep()
     }
@@ -209,6 +214,7 @@ import UIKit
         var keysUp: Bool
         var drafts: [String: String]
         var photos: [UnsentPhoto]?
+        var attachments: [String: [UnsentPhoto]]?
         var picking: Bool?
         var askedFrom: Int32?
 
@@ -227,7 +233,8 @@ import UIKit
         Self.kept.save(
             KeptChat(
                 field: field, chat: target, text: panel.line.text, keysUp: surface.keysUp && !panel.picking,
-                drafts: drafts, photos: photos.attached, picking: panel.picking, askedFrom: askedFrom))
+                drafts: drafts, photos: photos.attached, attachments: attachments.isEmpty ? nil : attachments,
+                picking: panel.picking, askedFrom: askedFrom))
     }
 
     private func restore(in field: String) {
@@ -243,6 +250,7 @@ import UIKit
         chats.reload()
         askedFrom = KeyboardSignal.photosAllowed ? nil : kept.askedFrom
         drafts = kept.drafts
+        attachments = kept.attachments ?? [:]
         requested = kept.chat
         panel.line.insert(kept.text)
         photos.restore(kept.photos ?? [])
@@ -261,6 +269,7 @@ import UIKit
         panel.picking = false
         panel.line.clear()
         drafts = [:]
+        attachments = [:]
         requested = nil
         askedFrom = nil
     }

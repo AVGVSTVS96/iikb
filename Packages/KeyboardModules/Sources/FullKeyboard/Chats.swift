@@ -1,4 +1,5 @@
 import Foundation
+import KeyboardCore
 import KeyboardStore
 import Network
 
@@ -247,7 +248,9 @@ final class Chats {
         guard sending == nil else { return }
         sending = Task { [weak self] in
             var waiting: Set<String> = []
-            while !Task.isCancelled, let self, let (next, service) = oldest(outside: waiting) {
+            while !Task.isCancelled, let self, let (next, service) = oldest(outside: waiting),
+                SettingsStore.isEnabled(.chats), ChatAccountStore.load().contains(service)
+            {
                 let answered = answers
                 let delivered = await Self.send(next, to: service)
                 guard !Task.isCancelled else { return }
@@ -362,9 +365,14 @@ final class Chats {
 
     /// A file's bytes from the open chat's extension, with its token, or a photo of yours on its way from the keyboard.
     func data(at url: URL) async -> Data? {
-        if url.isFileURL { return await Self.read(url) }
-        guard let service = open?.service else { return nil }
-        return await Self.data(Self.request(url, for: service))
+        guard let open else { return nil }
+        if url.isFileURL {
+            guard unsent.contains(where: { open.holds($0) && $0.photos?.contains(where: { $0.url == url }) == true })
+            else { return nil }
+            return await Self.read(url)
+        }
+        guard let request = Self.attachment(url, for: open.service) else { return nil }
+        return await Self.data(request)
     }
 
     @concurrent nonisolated private static func read(_ file: URL) async -> Data? {
@@ -376,6 +384,15 @@ final class Chats {
             let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status)
         else { return nil }
         return data
+    }
+
+    nonisolated static func attachment(_ url: URL, for service: ChatAccount) -> URLRequest? {
+        let base = service.url
+        if url.scheme == base.scheme, url.host() == base.host(), url.port == base.port {
+            return request(url, for: service)
+        }
+        guard url.scheme == "https", url.host() != nil else { return nil }
+        return URLRequest(url: url)
     }
 
     nonisolated private static func request(_ url: URL, for service: ChatAccount) -> URLRequest {

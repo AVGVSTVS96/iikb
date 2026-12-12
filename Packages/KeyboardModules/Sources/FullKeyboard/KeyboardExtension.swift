@@ -10,6 +10,7 @@ struct HostApp: Equatable, Sendable {
 }
 
 @MainActor protocol DocumentPanel: PanelContent {
+    var documentID: String { get }
     var minimumFieldHeight: CGFloat { get }
     var fieldFirst: Bool { get }
     var onOpen: () -> Void { get }
@@ -26,6 +27,7 @@ struct HostApp: Equatable, Sendable {
     func arm()
     func disarm()
     func cancel()
+    func destinationChanged()
 }
 
 /// Lifecycle moments the keyboard broadcasts to its extensions.
@@ -59,6 +61,7 @@ enum KeyboardMoment {
     var settings: KeyboardSettings { get }
     var host: HostApp { get }
     var fieldID: String? { get }
+    var destinationID: String? { get }
     var theme: KeyboardTheme { get }
     var keysUp: Bool { get }
     func updateHost()

@@ -9,6 +9,7 @@ import UIKit
 final class ChatPanel: UIView, DocumentPanel {
     let line = LineDocument()
     var document: (any TextDocument)? { line }
+    var documentID: String { "chat:" + (chats.open?.key ?? "") }
     var room: PanelRoom { .grown }
     var minimumFieldHeight: CGFloat { MessageField.withPhotos }
     var fieldFirst: Bool { picking && !photos.isEmpty }

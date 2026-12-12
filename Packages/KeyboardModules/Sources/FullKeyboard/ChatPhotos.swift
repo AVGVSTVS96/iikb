@@ -34,7 +34,11 @@ final class ChatPhotos: NSObject {
 
     /// What was attached before the keyboard last went away (`KeptChat`).
     func restore(_ photos: [UnsentPhoto]) {
+        reading?.cancel()
+        reading = nil
+        picked = []
         attached = photos
+        shown?.refresh()
         changed()
     }
 
@@ -48,11 +52,7 @@ final class ChatPhotos: NSObject {
 
     /// Takes what was sent off the box and out of the grid.
     func clear() {
-        reading?.cancel()
-        reading = nil
-        (attached, picked) = ([], [])
-        shown?.refresh()
-        changed()
+        restore([])
     }
 
     /// Lets the grid go, the photos staying attached; a new one starts with nothing ticked.
