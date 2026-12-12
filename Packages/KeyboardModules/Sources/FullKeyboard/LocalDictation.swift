@@ -66,7 +66,7 @@ final class LocalDictation {
     private let attachView: (UIView) -> Void
     private let detachView: (UIView) -> Void
     private let id: KeyboardDictation.Keyboard
-    private(set) var field: String?
+    private var field: String?
 
     private static var state = KeyboardDictation()
     private static var keyboards: [KeyboardDictation.Keyboard: Keyboard] = [:]

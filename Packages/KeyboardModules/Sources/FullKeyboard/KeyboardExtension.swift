@@ -10,7 +10,7 @@ struct HostApp: Equatable, Sendable {
 }
 
 @MainActor protocol DocumentPanel: PanelContent {
-    var documentID: String { get }
+    var documentID: String? { get }
     var minimumFieldHeight: CGFloat { get }
     var fieldFirst: Bool { get }
     var onOpen: () -> Void { get }

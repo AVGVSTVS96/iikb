@@ -42,9 +42,10 @@ import UIKit
 
     private lazy var panel: ChatPanel = {
         let panel = ChatPanel(chats: chats)
-        panel.onOpen = { [weak self] in
+        panel.onOpen = { [weak self, weak panel] in
             guard let self else { return }
             presented = true
+            panel?.documentID = requested
             chats.start(at: requested)
             keep()
         }
@@ -69,7 +70,16 @@ import UIKit
 
     init(surface: KeyboardSurface) {
         self.surface = surface
-        chats.changed = { [weak self] in self?.surface?.changed() }
+        chats.changed = { [weak self] in
+            guard let self else { return }
+            guard presented, panel.documentID != target else {
+                self.surface?.changed()
+                return
+            }
+            panel.documentID = target
+            self.surface?.documentChanged(switched: true)
+            keep()
+        }
         photos.changed = { [weak self] in
             guard let self, presented else { return }
             panel.photos = photos.attached.map(\.url)
@@ -154,8 +164,6 @@ import UIKit
         requested = chat.key
         chats.pick(chat)
         photos.restore(attachments.removeValue(forKey: chat.key) ?? [])
-        surface?.documentChanged(switched: true)
-        keep()
     }
 
     private func send() {
@@ -267,6 +275,7 @@ import UIKit
         photos.clear()
         panel.photos = []
         panel.picking = false
+        panel.documentID = nil
         panel.line.clear()
         drafts = [:]
         attachments = [:]

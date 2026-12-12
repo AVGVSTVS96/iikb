@@ -460,7 +460,7 @@ open class FullKeyboardViewController: UIInputViewController {
             if let documentPanel, ext.panels.values.contains(where: { $0 === documentPanel }) {
                 leaveDocument(keeping: false)
                 engine.update(hostField.traits)
-                if appeared && !hostAway { input?.destinationChanged() }
+                input?.destinationChanged()
             }
             if let panel = engine.panel, panel.owner == type(of: ext).id {
                 closePanels(in: document)
@@ -1294,7 +1294,7 @@ extension FullKeyboardViewController: KeyboardSurface {
     var fieldID: String? { field }
     var destinationID: String? {
         guard let field, let documentPanel else { return field }
-        return field + "/" + documentPanel.documentID
+        return documentPanel.documentID.map { field + "/" + $0 }
     }
 
     func setKeys(up: Bool, replacement: UIView?) {

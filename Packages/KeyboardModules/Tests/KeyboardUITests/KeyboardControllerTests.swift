@@ -135,6 +135,27 @@ struct KeyboardControllerTests {
         }
     }
 
+    @Test func aChatNeedsARealDestinationAndLosesItEvenWhileTheHostIsAway() throws {
+        try withChats { account in
+            let keyboard = try Keyboard("Host", fullAccess: true)
+            let host = try #require(keyboard.fieldID)
+            keyboard.bar.onMore()
+            keyboard.menu.onOpen(.chats)
+            let panel = try #require(Keyboard.find(ChatPanel.self, in: keyboard.panel))
+            #expect(keyboard.destinationID == nil)
+            panel.onPick(0)
+            #expect(keyboard.destinationID == host + "/" + account.id + "one")
+            NotificationCenter.default.post(name: .NSExtensionHostDidEnterBackground, object: nil)
+            var settings = SettingsStore.load()
+            settings.extensions.remove(.chats)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            NotificationCenter.default.post(name: .NSExtensionHostDidBecomeActive, object: nil)
+            #expect(keyboard.panel.isHidden && keyboard.destinationID == host)
+            #expect(keyboard.field.text == "Host")
+        }
+    }
+
     @Test func chatsReturnWithTheKeysInTheSameFieldAndLeaveOnARealFieldChange() throws {
         try withChats { _ in
             let first = try Keyboard("Host", fullAccess: true)
