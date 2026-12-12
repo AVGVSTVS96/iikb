@@ -1,6 +1,36 @@
 # Extensions
 
-An extension is a service whose chats open from the keyboard's menu, in any app. iikb draws the panel: the open chat's messages and a message box the mic and the keys type into, with suggestions and autocorrect as in any field. The extension says what chats there are, what's in them, and where your words go.
+In Settings › Extensions, choose whether Voice and Chats appear on the keyboard. Turning off Voice stops the mic. Turning off Chats keeps your accounts.
+
+## Adding a transcription engine
+
+Voice records the audio, sends the text back to the right field and keeps a transcript. A speech model takes a finished recording (16 kHz mono floats) and returns the words it heard. iikb applies your Dictionary and Writing Style.
+
+For an engine that runs in the app, add a Swift file to [VoiceModels](../Packages/Voice/Sources/VoiceModels) and append its `SpeechModel` to [`VoiceModel.models`](../Packages/Voice/Sources/VoiceModels/VoiceModel.swift). The keyboard can open the app to record. The engine and its dependencies stay out of the keyboard.
+
+For an engine that can also run inside the keyboard, put it in [VoiceCore](../Packages/KeyboardModules/Sources/VoiceCore) and add it to [`SpeechModel.all`](../Packages/KeyboardModules/Sources/VoiceCore/SpeechModel.swift) instead. Settings › Voice lists both kinds. Each model needs a unique, stable ID so updates keep your choice.
+
+[Apple Speech](../Packages/KeyboardModules/Sources/VoiceCore/AppleSpeech.swift) uses the same engine in both places. Only the app can install speech assets. The keyboard passes Dictionary terms as hints.
+
+```swift
+nonisolated extension SpeechModel {
+    public static let apple = Self(
+        id: "apple", title: "Apple", detail: "Built into iOS.",
+        app: .ready { try await AppleSpeech.write($0) },
+        keyboard: .onDevice { try await AppleSpeech.write($0, vocabulary: $1, installs: false) },
+        acceptsSavedRecordings: true)
+}
+```
+
+For an engine with weights, follow [Parakeet](../Packages/KeyboardModules/Sources/VoiceCore/ParakeetModel.swift). The app can record while the model loads. Report a download fraction or `nil` while loading, then return a function that transcribes one recording. Set `keepWarm` only for engines too slow to reload between sessions.
+
+A keyboard engine checks `available` before recording. Use `.managed` for a model the keyboard needs to preload and release under memory pressure. Give it the ID and title of the model that actually runs there. For example, when you pick Ultra, the keyboard can use the smaller v3 while the app uses Ultra.
+
+By default a new model only receives dictations started with it. Enable `acceptsSavedRecordings` for an on-device model that can also recover unfinished recordings and handle Transcribe Again. All models included in iikb run on device. Adding a cloud service would also need a separate opt-in that explains where the audio goes and keeps recovery local.
+
+## Connecting a chat service
+
+A chat account connects the keyboard to a service you run. The service lists your chats, supplies their messages and handles sending. iikb draws the conversation and message box, with the same mic, suggestions and autocorrect you use in other fields.
 
 ```
 you, in any app
@@ -39,7 +69,7 @@ export default chats({
 
 - `list()`: the chats, `{ id, name, line?, pinned? }`. Pinned ones come first.
 - `read(chat, after)`: the chat's messages, `{ from, text, pending?, files? }`, oldest first, with a `version` that changes when they do. `from` is `me` for yours. With `after`, hold the answer until the messages are no longer at that version, or about 25 seconds, so a reply reaches the keyboard the moment it's written.
-- `files`, in a message: `{ name, url, type?, width?, height? }`, `type` its MIME type and a photo's `width` and `height` its pixels, so it takes its shape before it loads. iikb fetches `url` with the extension's token. `chats()` answers every GET as a chat, so give a full address, or route file paths before calling `answer`. A photo (`image/…`) shows as one; a tap opens it large, and holding it offers Copy. Any other file shows as its name. A message that is only a file has `text: ""`; a photo's caption is its text.
+- `files`, in a message: `{ name, url, type?, width?, height? }`, `type` its MIME type and a photo's `width` and `height` its pixels, so it takes its shape before it loads. iikb sends the account token only to the service’s own origin. A file on another host needs a self-contained HTTPS link. `chats()` answers every GET as a chat, so give a full address, or route file paths before calling `answer`. A photo (`image/…`) shows as one; a tap opens it large, and holding it offers Copy. Any other file shows as its name. A message that is only a file has `text: ""`; a photo's caption is its text.
 - `send(chat, text, id, photos)`: your words, and the photos you attached, each `{ type, bytes, width?, height? }`, a JPEG or PNG and its pixels, up to ten. `id` names the message, so a retry after a lost answer can send it once. A message that is only photos has `text: ""`.
 
 ```sh
@@ -50,15 +80,15 @@ It listens on `127.0.0.1`; put it behind `https` on your own devices, for exampl
 
 [hex](https://github.com/AVGVSTVS96/hex) serves one itself: your Telegram with hex as chats, the DM and General first, from its hub ([channels/iikb](https://github.com/AVGVSTVS96/hex/tree/main/channels/iikb)).
 
-## Adding one
+## Adding a chat account
 
-In the iikb app: Settings › iikb › Extensions › Add Extension, with a name, an address and an optional token. Or open its link, which the app asks about first:
+Open Settings › Extensions › Add Chat Account. Enter a name, an address and an optional token. You can also open a link like this one and confirm the account in iikb.
 
 ```
 iikb://extension?name=hex&url=https%3A%2F%2Fexample.ts.net%2Fhex&token=secret
 ```
 
-Extensions need Allow Full Access, as Sources do, and the same addresses: `https`, or `http` on your local network.
+Turn on Chats and Allow Full Access. Use `https` or, on your local network, `http`.
 
 ## What iikb asks
 

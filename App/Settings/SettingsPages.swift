@@ -1,10 +1,12 @@
 import KeyboardCore
 import KeyboardStore
 import SwiftUI
+import VoiceModels
 
 struct ExtensionsPage: View {
+    @Environment(\.arrangement) private var arrangement
     private static let switches: [(id: ExtensionID, detail: String)] = [
-        (.voice, "Dictate with the keyboard’s mic."),
+        (.voice, "Dictate and open recent transcripts on the keyboard."),
         (.chats, "Read and reply to chats from the keyboard menu."),
     ]
 
@@ -20,6 +22,25 @@ struct ExtensionsPage: View {
                 ToggleRow(
                     title: item.id.title, detail: item.detail,
                     isOn: SettingsModel.shared.binding(\.extensions[enabled: item.id]))
+                if item.id == .voice && SettingsModel.shared.settings.extensions.contains(.voice) {
+                    Button {
+                        if arrangement == .side {
+                            Router.shared.settingsPath = [.voice]
+                        } else {
+                            Router.shared.settingsPath.append(.voice)
+                        }
+                    } label: {
+                        HStack {
+                            Text("Voice Model")
+                            Spacer(minLength: 8)
+                            Text(VoiceModel.shared.model.title).foregroundStyle(Color.appSecondary)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.appSecondary)
+                        }
+                        .row()
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         ServicesPage<ChatAccount>()
