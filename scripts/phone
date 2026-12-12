@@ -106,8 +106,21 @@ fi
 why="gate build $number fails the typing check (scripts/gate)"
 gate() {
   git -C "$build" checkout -q -f --detach "$1"
-  { "$build/scripts/gate" || echo "gate failed"; } | tee /dev/stderr | grep -E ' FAIL |^gate failed|error:' |
-    sed 's/, bar: .*//' | sort > "$2"
+  gate_status=0
+  gate_output=$("$build/scripts/gate") || gate_status=$?
+  printf '%s\n' "$gate_output" >&2
+  printf '%s\n' "$gate_output" | awk -v status="$gate_status" '
+    /^GATE (fresh|names|phone): [0-9]+\/[1-9][0-9]* pass$/ { scored[$2] = 1 }
+    /^GATE phone: no phone state here$/ { scored["phone:"] = 1 }
+    /^GATE phone FAIL / { sub(/, bar: .*/, ""); print; phone++; next }
+    /Test run with [1-9][0-9]* tests? .* (passed|failed) after/ { complete = 1 }
+    / FAIL |error:/ { failed = 1 }
+    END {
+      if (!complete || !scored["fresh:"] || !scored["names:"] || !scored["phone:"] ||
+          failed || (status != 0 && !(status == 1 && phone))) exit 1
+    }
+  ' > "$2"
+  sort -o "$2" "$2"
 }
 gate "$commit" "$build.gate"
 if [ -s "$build.gate" ]; then
