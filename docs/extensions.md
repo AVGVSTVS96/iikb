@@ -2,6 +2,26 @@
 
 In Settings › Extensions, choose whether Voice and Chats appear on the keyboard. Turning off Voice stops the mic. Turning off Chats keeps your accounts.
 
+## Adding a keyboard tool on iOS
+
+Start with [SnippetsExtension](../Packages/KeyboardModules/Sources/FullKeyboard/SnippetsExtension.swift). One extension supplies three panels. Snippets always has a shelf in More. Quicklinks has one when you have a link, and you can open its panel from the bar even when the list is empty. The form opens only when there's something to fill in.
+
+1. Give the tool a stable [extension ID](../Packages/KeyboardModules/Sources/KeyboardCore/Typing/ExtensionModel.swift). Set each [panel's owner](../Packages/KeyboardModules/Sources/KeyboardCore/Typing/Panel.swift) to that ID. Add the panel to `Panel.tools` for Customize Actions and [`MenuView.order`](../Packages/KeyboardModules/Sources/FullKeyboard/MenuView.swift) for a shelf in More. Give it a [title and icon](../Packages/KeyboardModules/Sources/KeyboardUI/Tools.swift) and a [shelf color](../Packages/KeyboardModules/Sources/KeyboardUI/MenuShelf.swift).
+2. In FullKeyboard, implement [`KeyboardExtension`](../Packages/KeyboardModules/Sources/FullKeyboard/KeyboardExtension.swift). Keep the `KeyboardSurface` weak. Return the same [`PanelContent`](../Packages/KeyboardModules/Sources/KeyboardUI/PanelView.swift) instance for each panel across draws. Its results double as its shelf. Override `shelf(for:width:)` only to hide a shelf or draw it differently.
+3. Register the initializer in `ExtensionRegistration.all`. For a pick that types plain text, follow [Transcripts](../Packages/KeyboardModules/Sources/FullKeyboard/VoiceExtension.swift) and call `surface.show(nil)`, `surface.write(.text(text))` and `surface.changed()`. Keep typing behavior in KeyboardCore. Snippets has its own surface for the active form so other tools don't receive its contents.
+4. Exercise the shelf, the bar action and disabling the tool while open in [KeyboardControllerTests](../Packages/KeyboardModules/Tests/KeyboardUITests/KeyboardControllerTests.swift). Run `scripts/ci 'ONLY=-only-testing:KeyboardUITests/KeyboardControllerTests scripts/test'`.
+
+### Network access
+
+Every registration declares its access. The keyboard checks the enabled IDs first. For a network service it also requires Allow Full Access and a separate check for the user's choice of service, before creating the extension.
+
+```swift
+Self(id: .snippets, access: .onDevice, make: SnippetsExtension.init),
+Self(id: .chats, access: .network { !ChatAccountStore.load().isEmpty }, make: ChatsExtension.init),
+```
+
+Chats can start once you've added an account. When you remove the last account or turn Chats off, the keyboard closes its panel and sends `.disabled` so [ChatsExtension](../Packages/KeyboardModules/Sources/FullKeyboard/ChatsExtension.swift) can stop its requests. A new service needs its own opt-in explaining what leaves the device and where it goes. Enabled IDs default to all on a fresh install, so membership alone doesn't establish consent. These extensions run in the same process and the access check controls when they start. Review what each one sends.
+
 ## Adding a transcription engine
 
 Voice records the audio, sends the text back to the right field and keeps a transcript. A speech model takes a finished recording (16 kHz mono floats) and returns the words it heard. iikb applies your Dictionary and Writing Style.

@@ -76,6 +76,63 @@ struct KeyboardControllerTests {
         #expect(keyboard.panelInKeysPlace)
     }
 
+    @Test func snippetsAndQuicklinksShareTheMenuAndFillWithoutFullAccess() throws {
+        let previous = SettingsStore.load()
+        let snippets = SnippetStore.snippets()
+        let links = SnippetStore.quicklinks()
+        defer {
+            SnippetStore.save(snippets)
+            SnippetStore.save(links)
+            SettingsStore.save(previous)
+        }
+        var settings = KeyboardSettings.initial
+        SettingsStore.save(settings)
+        let greeting = Snippet(name: "Hello", text: "Hello {argument}!")
+        let link = Quicklink(name: "Docs", link: "https://example.invalid")
+        SnippetStore.save([greeting])
+        SnippetStore.save([Quicklink]())
+        let keyboard = try Keyboard()
+        keyboard.bar.onMore()
+        let shelf = try #require(Keyboard.find(SnippetsPanel.self, in: keyboard.menu))
+        #expect(Keyboard.all(SnippetsPanel.self, in: keyboard.menu).count == 1)
+        #expect(shelf.items().map(\.id) == [greeting.id])
+        #expect(shelf.onCreate?() == .fullAccess)
+        shelf.onPick(greeting.id)
+        let form = try #require(Keyboard.find(FormPanel.self, in: keyboard.panel))
+        #expect(keyboard.menu.isHidden && !keyboard.keys.isHidden && keyboard.field.text.isEmpty)
+        keyboard.keys.onEvent(.type(Key(.character("a")), Tap(x: 0, y: 0, key: "a")))
+        form.onNext()
+        #expect(keyboard.field.text == "Hello a!" && keyboard.panel.isHidden)
+
+        keyboard.bar.onMore()
+        SnippetStore.save([link])
+        keyboard.settingsChanged()
+        let rows = Keyboard.all(SnippetsPanel.self, in: keyboard.menu)
+        #expect(rows.count == 2)
+        let quicklinks = try #require(rows.first { $0.items().first?.id == link.id })
+        quicklinks.onPick(link.id)
+        #expect(keyboard.field.text == "Hello a!https://example.invalid" && keyboard.menu.isHidden)
+
+        keyboard.bar.onTool(.snippets)
+        #expect(Keyboard.find(SnippetsPanel.self, in: keyboard.panel) === shelf)
+        shelf.onPick(greeting.id)
+        #expect(Keyboard.find(FormPanel.self, in: keyboard.panel) === form)
+        settings.extensions.remove(.snippets)
+        SettingsStore.save(settings)
+        keyboard.settingsChanged()
+        #expect(keyboard.panel.isHidden && !keyboard.keys.isHidden)
+        keyboard.bar.onTool(.quicklinks)
+        #expect(keyboard.panel.isHidden)
+        keyboard.bar.onMore()
+        #expect(Keyboard.find(SnippetsPanel.self, in: keyboard.menu) == nil)
+        settings.extensions.insert(.snippets)
+        SettingsStore.save(settings)
+        keyboard.settingsChanged()
+        #expect(Keyboard.all(SnippetsPanel.self, in: keyboard.menu).count == 2)
+        shelf.onPick(greeting.id)
+        #expect(keyboard.panel.isHidden && !keyboard.menu.isHidden)
+    }
+
     @Test func actionsMakeRoomWhenSuggestionsFinishRanking() throws {
         let keyboard = try Keyboard()
         let bar = keyboard.bar
@@ -234,8 +291,17 @@ struct KeyboardControllerTests {
             keyboard.write(.text("!"))
             #expect(keyboard.field.text == "Host!")
 
-            ChatAccountStore.save([])
             settings.extensions.insert(.chats)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            keyboard.show(.chats)
+            #expect(!keyboard.panel.isHidden)
+            keyboard.allowsFullAccess = false
+            keyboard.settingsChanged()
+            #expect(keyboard.panel.isHidden && !keyboard.keys.isHidden)
+
+            keyboard.allowsFullAccess = true
+            ChatAccountStore.save([])
             SettingsStore.save(settings)
             keyboard.settingsChanged()
             keyboard.bar.onMore()
@@ -317,19 +383,24 @@ struct KeyboardControllerTests {
     @Test func aFreedKeyboardLeavesNothingForItsRequestsToReach() async throws {
         weak var freed: Keyboard?
         weak var clipboard: UIView?
+        weak var snippets: UIView?
         weak var gifs: UIView?
         do {
             let keyboard = try Keyboard()
             keyboard.allowsFullAccess = true
+            keyboard.bar.onTool(.snippets)
+            snippets = Keyboard.find(SnippetsPanel.self, in: keyboard.view)
             keyboard.bar.onTool(.clipboard)
             clipboard = Keyboard.find(ClipboardPanel.self, in: keyboard.view)
             keyboard.bar.onTool(.gif)
-            gifs = try #require(Keyboard.find(GifPanel.self, in: keyboard.view), "the GIF panel needs the KLIPY key")
+            gifs = Keyboard.find(GifPanel.self, in: keyboard.view)
+            try #require(gifs != nil, "the GIF panel needs the KLIPY key")
+            try #require(clipboard != nil && snippets != nil)
             freed = keyboard
         }
-        #expect(clipboard != nil)
-        for _ in 0..<600 where freed != nil || clipboard != nil || gifs != nil { await Frame.next() }
-        #expect(freed == nil && clipboard == nil && gifs == nil, "a freed keyboard's panels go with it")
+        for _ in 0..<600 where freed != nil || clipboard != nil || snippets != nil || gifs != nil { await Frame.next() }
+        #expect(
+            freed == nil && clipboard == nil && snippets == nil && gifs == nil, "a freed keyboard's panels go with it")
     }
 }
 

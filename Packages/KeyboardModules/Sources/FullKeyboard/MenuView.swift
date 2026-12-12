@@ -7,6 +7,10 @@ import UIKit
 /// the keys' place at their height, so nothing above it moves as it opens; layouts and iikb Settings stay on holding 123,
 /// where you type. Under the shelves, a scroll away, the keyboard's theme and stop animation, picked in place.
 final class MenuView: UIView {
+    static let order: [Panel] = [
+        .clipboard, .transcripts, .gif, .snippets, .quicklinks, .chats, .textStyles, .changeCase,
+    ]
+
     var onOpen: (Panel) -> Void = { _ in }
     var onSettings: () -> Void = {}
     var onTheme: (ThemeName) -> Void = { _ in }

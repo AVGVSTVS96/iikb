@@ -19,14 +19,12 @@ open class FullKeyboardViewController: UIInputViewController {
     /// A newer build is on the install link (`InstallLink`), as last read when the keyboard appeared.
     private var updateOffered = false
     private let suggestionBar = SuggestionBar()
-    /// The keyboard's in-process features, built on it through `KeyboardSurface`, told of its life in this order.
-    private static let registered: [KeyboardExtension.Type] = [ChatsExtension.self, VoiceExtension.self]
-    private var extensions: [KeyboardExtension] = []
+    private var extensions: [(id: ExtensionID, feature: KeyboardExtension)] = []
     /// The record button in the bottom row, where Settings › Layout › Record Key puts it in the globe's place.
     private let keyMic = MicButton()
     /// The active extension input control (such as voice), when enabled in settings.
     private var input: InputControl? {
-        extensions.first(where: { $0.input != nil })?.input
+        extensions.first(where: { $0.feature.input != nil })?.feature.input
     }
     /// Whether the keys' layout has the Record Key. While the keys are out of sight (a chat with the keys down, the
     /// menu, a panel in their place) the mic is the bar's, so there's always the one mic to tap.
@@ -69,74 +67,26 @@ open class FullKeyboardViewController: UIInputViewController {
         panel.length = { [unowned self] in engine.settings.clipboardLength }
         return panel
     }()
-    /// Your quicklinks, read with the settings.
-    private var quicklinks: [Quicklink] = []
-    private lazy var snippetsPanel: SnippetsPanel = {
-        let panel = SnippetsPanel(.snippets)
-        panel.items = { [unowned self] in engine.snippets.map { SnippetsPanel.Item($0) } }
-        panel.fullAccess = { [unowned self] in hasFullAccess }
-        panel.onPick = { [unowned self] id in
-            guard let snippet = engine.snippets.first(where: { $0.id == id }) else { return }
-            insert(.snippet(snippet))
-        }
-        panel.onEdit = { [unowned self] in open(AppLink.snippets($0)) }
-        panel.onCreate = { [unowned self] in
-            guard hasFullAccess else { return .fullAccess }
-            feedback(.other)
-            handle(.createSnippet)
-            return engine.fill == nil ? .empty : nil
-        }
-        panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
-        return panel
-    }()
-    private lazy var quicklinksPanel: SnippetsPanel = {
-        let panel = SnippetsPanel(.quicklinks)
-        panel.items = { [unowned self] in quicklinks.map { SnippetsPanel.Item($0) } }
-        panel.fullAccess = { [unowned self] in hasFullAccess }
-        panel.onPick = { [unowned self] id in
-            guard let link = quicklinks.first(where: { $0.id == id }) else { return }
-            insert(.quicklink(link, opening: false))
-        }
-        panel.onOpen = { [unowned self] id in
-            guard let link = quicklinks.first(where: { $0.id == id }) else { return }
-            feedback(.other)
-            handle(.quicklink(link, opening: true))
-        }
-        panel.onEdit = { [unowned self] in open(AppLink.quicklinks($0)) }
-        panel.onTurnOn = { [unowned self] in open(AppLink.settings) }
-        return panel
-    }()
-    private lazy var formPanel: FormPanel = {
-        let panel = FormPanel()
-        panel.fill = { [unowned self] in engine.fill }
-        panel.focuses = { [unowned self] in hasFullAccess }
-        panel.onField = { [unowned self] in
-            feedback(.other)
-            handle(.field($0))
-        }
-        panel.onNext = { [unowned self] in
-            feedback(.other)
-            guard let fill = engine.fill else { return }
-            handle(fill.isLast ? .submit : .field(fill.at + 1))
-        }
-        return panel
-    }()
+    private(set) var quicklinks: [Quicklink] = []
     private lazy var textStylesPanel = rewritePanel(.textStyles, placeholder: "Search styles")
     private lazy var changeCasePanel = rewritePanel(.changeCase, placeholder: "Search cases")
-    /// The built-in panels this keyboard owns before merging extension-contributed panels. GIFs need a KLIPY key.
-    private lazy var builtInPanels: [Panel: PanelContent] = [
-        .emoji: emojiPanel, .gif: gifPanel, .clipboard: clipboardPanel,
-        .snippets: snippetsPanel, .quicklinks: quicklinksPanel, .form: formPanel,
-        .textStyles: textStylesPanel, .changeCase: changeCasePanel,
-    ].compactMapValues { $0 }
-    /// All panels currently available, combining built-in panels and enabled extensions' contributed panels.
-    private var panels: [Panel: PanelContent] {
-        var all = builtInPanels
-        for ext in extensions {
-            for (panel, content) in ext.panels { all[panel] = content }
-        }
-        return all
+
+    private func feature(for panel: Panel) -> KeyboardExtension? {
+        guard let owner = panel.owner else { return nil }
+        return extensions.first { $0.id == owner }?.feature
     }
+
+    private func content(for panel: Panel) -> PanelContent? {
+        switch panel {
+        case .emoji: emojiPanel
+        case .gif: gifPanel
+        case .clipboard: clipboardPanel
+        case .textStyles: textStylesPanel
+        case .changeCase: changeCasePanel
+        default: feature(for: panel)?.panels[panel]
+        }
+    }
+
     private lazy var hostDocument = ProxyDocument { [unowned self] in textDocumentProxy }
     private var documentPanel: DocumentPanel?
     private var document: any TextDocument { documentPanel?.document ?? hostDocument }
@@ -451,41 +401,38 @@ open class FullKeyboardViewController: UIInputViewController {
     }
 
     private func configureExtensions() {
-        let enabled = Self.registered.filter {
-            engine.settings.extensions.contains($0.id) && $0.available(on: self)
-        }
+        let enabled = ExtensionRegistration.all.filter { $0.enabled(on: self) }
         let previous = extensions
-        let removed = previous.filter { ext in !enabled.contains { $0.id == type(of: ext).id } }
-        for ext in removed {
+        for (id, ext) in previous where !enabled.contains(where: { $0.id == id }) {
             if let documentPanel, ext.panels.values.contains(where: { $0 === documentPanel }) {
                 leaveDocument(keeping: false)
                 engine.update(hostField.traits)
                 input?.destinationChanged()
             }
-            if let panel = engine.panel, panel.owner == type(of: ext).id {
+            if engine.panel?.owner == id {
                 closePanels(in: document)
                 keysUp = false
             }
             ext.keyboard(.disabled)
         }
-        extensions = enabled.map { feature in
-            if let current = previous.first(where: { type(of: $0).id == feature.id }) { return current }
-            let ext = feature.init(surface: self)
+        extensions = enabled.map { registration in
+            if let current = previous.first(where: { $0.id == registration.id }) { return current }
+            let ext = registration.make(self)
             ext.input?.onLevel = { [weak self] level, recorded in
                 self?.suggestionBar.hear(level, recorded: recorded)
                 self?.keyMic.hear(level)
             }
-            return ext
+            return (registration.id, ext)
         }
         guard let field else { return }
-        for ext in extensions where !previous.contains(where: { $0 === ext }) {
+        for (id, ext) in extensions where !previous.contains(where: { $0.id == id }) {
             ext.keyboard(.fieldChanged(field, outcomes: [], resume: { [weak self] in self?.engine.resume($0) }))
             ext.keyboard(.appeared(field: field))
         }
     }
 
     private func notify(_ moment: KeyboardMoment) {
-        extensions.forEach { $0.keyboard(moment) }
+        extensions.forEach { $0.feature.keyboard(moment) }
     }
 
     private func readInstallLink() {
@@ -560,8 +507,9 @@ open class FullKeyboardViewController: UIInputViewController {
         configureExtensions()
         if !engine.settings.sessionLog { engine.log = nil }
         engine.region = .current
-        engine.snippets = SnippetStore.snippets(sharing: hasFullAccess)
-        quicklinks = SnippetStore.quicklinks(sharing: hasFullAccess)
+        let enabled = engine.settings.isEnabled(.snippets)
+        engine.snippets = enabled ? SnippetStore.snippets(sharing: hasFullAccess) : []
+        quicklinks = enabled ? SnippetStore.quicklinks(sharing: hasFullAccess) : []
         engine.emojiHistory.skinTone = engine.settings.skinTone
         haptics.strength = Float(engine.settings.haptics.strength)
         keyboardView.characterPreview = engine.settings.characterPreview
@@ -623,8 +571,6 @@ open class FullKeyboardViewController: UIInputViewController {
     /// The app kept new settings while the keyboard is up, as beside it on the open iPhone Duo.
     func settingsChanged() {
         loadSettings()
-        snippetsPanel.reset()
-        quicklinksPanel.reset()
         if hapticsEnabled { haptics.start() }
         notify(.settingsChanged)
         render()
@@ -822,7 +768,7 @@ open class FullKeyboardViewController: UIInputViewController {
         // 375 is the narrowest iPhone; only the iPad's floating keyboard is narrower.
         let narrow = width < 375
         let tools = narrow ? [] : barTools(context)
-        let panel: PanelContent? = documentPanel ?? engine.panel.flatMap { panels[$0] }
+        let panel: PanelContent? = documentPanel ?? engine.panel.flatMap { content(for: $0) }
         let inPlace = panelInKeysPlace
         panelView.focuses = hasFullAccess
         panelView.open(panel)
@@ -882,7 +828,7 @@ open class FullKeyboardViewController: UIInputViewController {
         let actions =
             engine.settings.showsActions && documentPanel == nil
             ? engine.settings.actions.filter { !emoji.contains($0) } : []
-        return (emoji + actions).filter { panels[$0] != nil }
+        return (emoji + actions).filter { content(for: $0) != nil }
     }
 
     /// Whether the open panel's Back returns to the menu: not for one opened from a key, nor from the bar without a
@@ -906,14 +852,15 @@ open class FullKeyboardViewController: UIInputViewController {
             }
             return
         }
-        let panels = panels
-        let kept: [Panel] = [.snippets] + (quicklinks.isEmpty ? [] : [.quicklinks])
-        let tools = ([Panel.clipboard, .transcripts, .gif] + kept).compactMap { panel in
-            panels[panel].map { (panel, $0 as PanelResults) }
-        }
-        let shelves = extensions.flatMap { $0.shelves(width: view.bounds.width) }
-        menuView.open(tools + shelves + [(.textStyles, textStylesPanel), (.changeCase, changeCasePanel)])
         let width = view.bounds.width
+        let shelves = MenuView.order.compactMap { panel in
+            let shelf: PanelResults? =
+                if let feature = feature(for: panel) { feature.shelf(for: panel, width: width) } else {
+                    content(for: panel)
+                }
+            return shelf.map { (panel, $0) }
+        }
+        menuView.open(shelves)
         let block = (
             minX: CGFloat(metrics.margin.leading + metrics.sideInset),
             maxX: width - CGFloat(metrics.margin.trailing + metrics.sideInset)
@@ -1012,7 +959,7 @@ open class FullKeyboardViewController: UIInputViewController {
     /// Opens a panel without a tap of its own to feel, for a key that already played one as it went down. Its Back
     /// returns to the menu, or with `backToMenu` off, as from a key, to the letters.
     private func show(_ panel: Panel, backToMenu: Bool) {
-        guard let content = panels[panel], documentPanel == nil else { return }
+        guard let content = content(for: panel), documentPanel == nil else { return }
         keysUp = false
         self.backToMenu = backToMenu
         guard let panel = content as? DocumentPanel, let document = panel.document else {
@@ -1123,7 +1070,7 @@ open class FullKeyboardViewController: UIInputViewController {
         renderSuggestions()
     }
 
-    private func handle(_ event: KeyboardEvent) {
+    func handle(_ event: KeyboardEvent) {
         switch event {
         case .down(let key, _):
             feedback(Self.haptic(for: key))
@@ -1183,14 +1130,6 @@ open class FullKeyboardViewController: UIInputViewController {
         case nil:
             break
         }
-    }
-
-    /// A snippet or quicklink picked in its panel or shelf is typed, once any arguments are filled in, and the menu
-    /// gives the keys back.
-    private func insert(_ event: KeyboardEvent) {
-        feedback(.input)
-        menuOpen = false
-        handle(event)
     }
 
     /// Closes a form, then the panel it came from.
@@ -1278,6 +1217,11 @@ open class FullKeyboardViewController: UIInputViewController {
         default: .other
         }
     }
+}
+
+extension FullKeyboardViewController: SnippetsSurface {
+    var snippets: [Snippet] { engine.snippets }
+    var fill: Fill? { engine.fill }
 }
 
 extension FullKeyboardViewController: KeyboardSurface {
@@ -1382,7 +1326,7 @@ extension FullKeyboardViewController: KeyboardSurface {
         }
 
         public func stageReady(_ id: ExtensionID) -> Bool {
-            extensions.first { type(of: $0).id == id }?.stageReady == true
+            extensions.first { $0.id == id }?.feature.stageReady == true
         }
 
         public func stage(_ step: StageStep) {

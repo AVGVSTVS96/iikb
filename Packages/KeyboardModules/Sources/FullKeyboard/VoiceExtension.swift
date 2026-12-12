@@ -6,8 +6,6 @@ import UIKit
 /// Voice typing as a contribution-based `KeyboardExtension`: contributes the mic `InputControl` and the `Transcripts`
 /// panel, driving app dictation and in-keyboard `LocalDictation` through `KeyboardCore.VoiceInput` and `KeyboardSurface`.
 @MainActor final class VoiceExtension: KeyboardExtension, InputControl {
-    static let id = ExtensionID.voice
-
     var input: InputControl? { self }
     var panels: [Panel: PanelContent] { [.transcripts: transcriptsPanel] }
     var onLevel: (Float, Double) -> Void = { _, _ in }

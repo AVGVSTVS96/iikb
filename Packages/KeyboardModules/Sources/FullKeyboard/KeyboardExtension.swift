@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardStore
 import KeyboardUI
 import UIKit
 
@@ -82,14 +83,36 @@ enum KeyboardMoment {
     func detach(_ child: UIView)
 }
 
-/// A contribution-based keyboard feature built on `KeyboardSurface`.
+@MainActor
+struct ExtensionRegistration {
+    static let all = [
+        Self(id: .chats, access: .network { !ChatAccountStore.load().isEmpty }, make: ChatsExtension.init),
+        Self(id: .voice, access: .onDevice, make: VoiceExtension.init),
+        Self(id: .snippets, access: .onDevice, make: SnippetsExtension.init),
+    ]
+
+    enum Access {
+        case onDevice
+        case network(authorized: @MainActor () -> Bool)
+    }
+
+    let id: ExtensionID
+    let access: Access
+    let make: @MainActor (FullKeyboardViewController) -> KeyboardExtension
+
+    func enabled(on surface: KeyboardSurface) -> Bool {
+        guard surface.settings.extensions.contains(id) else { return false }
+        switch access {
+        case .onDevice: return true
+        case .network(let authorized): return surface.fullAccess && authorized()
+        }
+    }
+}
+
 @MainActor protocol KeyboardExtension: AnyObject {
-    static var id: ExtensionID { get }
-    static func available(on surface: KeyboardSurface) -> Bool
-    init(surface: KeyboardSurface)
     var input: InputControl? { get }
     var panels: [Panel: PanelContent] { get }
-    func shelves(width: CGFloat) -> [(Panel, PanelResults)]
+    func shelf(for panel: Panel, width: CGFloat) -> PanelResults?
     func keyboard(_ moment: KeyboardMoment)
     #if STAGE
         var stageReady: Bool { get }
@@ -97,10 +120,9 @@ enum KeyboardMoment {
 }
 
 extension KeyboardExtension {
-    static func available(on surface: KeyboardSurface) -> Bool { true }
     var input: InputControl? { nil }
     var panels: [Panel: PanelContent] { [:] }
-    func shelves(width: CGFloat) -> [(Panel, PanelResults)] { [] }
+    func shelf(for panel: Panel, width: CGFloat) -> PanelResults? { panels[panel] }
     func keyboard(_ moment: KeyboardMoment) {}
     #if STAGE
         var stageReady: Bool { true }

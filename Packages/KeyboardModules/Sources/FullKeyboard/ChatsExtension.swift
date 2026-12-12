@@ -5,12 +5,6 @@ import OSLog
 import UIKit
 
 @MainActor final class ChatsExtension: KeyboardExtension {
-    static let id = ExtensionID.chats
-
-    static func available(on surface: KeyboardSurface) -> Bool {
-        surface.fullAccess && !ChatAccountStore.load().isEmpty
-    }
-
     private weak var surface: KeyboardSurface?
     private let chats = Chats()
     private let photos = ChatPhotos()
@@ -23,8 +17,8 @@ import UIKit
 
     var panels: [Panel: PanelContent] { [.chats: panel] }
 
-    func shelves(width: CGFloat) -> [(Panel, PanelResults)] {
-        width >= 375 ? [(.chats, shelf)] : []
+    func shelf(for panel: Panel, width: CGFloat) -> PanelResults? {
+        width >= 375 ? shelf : nil
     }
 
     private lazy var shelf: ChatShelf = {
