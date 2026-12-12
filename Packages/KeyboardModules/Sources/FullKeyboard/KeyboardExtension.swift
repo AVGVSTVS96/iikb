@@ -88,6 +88,9 @@ enum KeyboardMoment {
     var panels: [Panel: PanelContent] { get }
     func shelves(width: CGFloat) -> [(Panel, PanelResults)]
     func keyboard(_ moment: KeyboardMoment)
+    #if STAGE
+        var stageReady: Bool { get }
+    #endif
 }
 
 extension KeyboardExtension {
@@ -96,4 +99,7 @@ extension KeyboardExtension {
     var panels: [Panel: PanelContent] { [:] }
     func shelves(width: CGFloat) -> [(Panel, PanelResults)] { [] }
     func keyboard(_ moment: KeyboardMoment) {}
+    #if STAGE
+        var stageReady: Bool { true }
+    #endif
 }

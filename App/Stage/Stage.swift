@@ -73,6 +73,14 @@
             ("dictation-waiting", Stage(mic: .init(writing: [6.4, 3.1, 9.8], waiting: "Model loading…"))),
             ("dictation-record-key", Stage(settings: { $0.micKey = true })),
             (
+                "extensions-off",
+                Stage(settings: {
+                    $0.micKey = true
+                    $0.actionsInBar = true
+                    $0.extensions.subtract([.voice, .chats])
+                })
+            ),
+            (
                 "dictation-record-key-listening",
                 Stage(settings: { $0.micKey = true }, mic: .init(listening: true), steps: Stage.voice)
             ),

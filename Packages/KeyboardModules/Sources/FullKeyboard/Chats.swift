@@ -176,6 +176,7 @@ final class Chats {
                 if let chats = await Self.list(service) { all += chats } else { unreachable.append(service.name) }
             }
             guard let self, !Task.isCancelled else { return }
+            listing = nil
             list = all.filter(\.pinned) + all.filter { !$0.pinned }
             listed = true
             problem = unreachable.isEmpty ? nil : "Can’t reach \(unreachable.joined(separator: ", "))."
@@ -188,6 +189,13 @@ final class Chats {
             }
         }
     }
+
+    #if STAGE
+        func stageReady(shelf: Bool) -> Bool {
+            guard listing == nil, listed, problem == nil, !list.isEmpty else { return false }
+            return shelf || (open != nil && answers > 0 && !messages.isEmpty)
+        }
+    #endif
 
     func pick(_ chat: Chat?) {
         reading?.cancel()

@@ -4,9 +4,7 @@
     import UIKit
 
     /// The stage's screen: a field holding what the keyboard typed, and the keyboard docked under it on iOS's glass, with
-    /// the globe and the dictation mic iOS draws under a keyboard that isn't its own. Once the scene's steps are done and
-    /// a moment has passed for what settles off the main thread (the suggestions' ranking, the chats), `iikb.stage.ready`
-    /// shows, for scripts/expo to shoot.
+    /// the globe and the dictation mic iOS draws under a keyboard that isn't its own.
     final class StageViewController: UIViewController {
         private let stage: Stage
         private let field = StageField()
@@ -15,6 +13,7 @@
         private let text = UILabel()
         private let glass = UIVisualEffectView(effect: UIGlassEffect())
         private let ready = UIView()
+        private lazy var updates = UIUpdateLink(view: view)
         private lazy var bottom = keyboard.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
 
         init(_ stage: Stage) {
@@ -95,15 +94,24 @@
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            view.layoutIfNeeded()
-            Task {
-                for step in stage.steps { keyboard.stage(step) }
-                // timer: a stage scene settling
-                try? await Task.sleep(for: .seconds(stage.chats ? 3 : 1.5))
+            guard ready.isHidden, !updates.isEnabled else { return }
+            var played = false
+            updates.requiresContinuousUpdates = true
+            updates.addAction(to: .afterUpdateComplete) { [weak self] link, _ in
+                guard let self, keyboard.stageKeyboardReady, !field.telling else { return }
+                if !played {
+                    guard !stage.chats || StageChats.shared.listening else { return }
+                    played = true
+                    for step in stage.steps { keyboard.stage(step) }
+                    return
+                }
+                guard !stage.chats || keyboard.stageReady(.chats) else { return }
+                link.isEnabled = false
                 ready.isHidden = false
                 UIAccessibility.post(notification: .layoutChanged, argument: nil)
                 writeOutline()
             }
+            updates.isEnabled = true
         }
 
         /// What scripts/screens.py places in a shot (`<screen>.json`): each field and each element with an identifier
@@ -180,7 +188,7 @@
         var text = (before: "", after: "")
         var changed: () -> Void = {}
         weak var keyboard: UIInputViewController?
-        private var telling = false
+        private(set) var telling = false
 
         var documentContextBeforeInput: String? { text.before }
         var documentContextAfterInput: String? { text.after }

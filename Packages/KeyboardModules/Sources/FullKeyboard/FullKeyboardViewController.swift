@@ -1362,6 +1362,15 @@ extension FullKeyboardViewController: KeyboardSurface {
     }
 
     extension FullKeyboardViewController {
+        public var stageKeyboardReady: Bool {
+            isShown && !keyboardView.bounds.isEmpty && engine.corrector?.grid.width == keyboardView.bounds.width
+                && clipboard.loaded && engine.emojiCatalog != nil && !ranking && !engine.suggestionsAreStale
+        }
+
+        public func stageReady(_ id: ExtensionID) -> Bool {
+            extensions.first { type(of: $0).id == id }?.stageReady == true
+        }
+
         public func stage(_ step: StageStep) {
             switch step {
             case .press(let action, let taps):

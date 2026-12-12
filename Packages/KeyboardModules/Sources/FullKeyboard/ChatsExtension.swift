@@ -113,6 +113,10 @@ import UIKit
         }
     }
 
+    #if STAGE
+        var stageReady: Bool { chats.stageReady(shelf: !presented) }
+    #endif
+
     private func reload(resuming: Bool = false) {
         let previous = chats.services
         let open = target
