@@ -6,8 +6,11 @@
 # scripts/screens.py reads). No scene: every scene. OUT picks the folder, APPEARANCES the appearances, PHONE the iPhone
 # ("iPhone 17"). The clock stops at IIKB_NOW (now when unset) and the status bar reads 9:41 (scripts/sim stop).
 #   scripts/stage build      only builds it; the app, which opens on its tabs without -iikbStage, is $APP
+#   scripts/stage list       print the scene names without building
 set -euo pipefail
 cd "$(dirname "$0")/.."
+scenes() { perl -0ne 'print "$1\n" while /\(\s*"([a-z0-9-]+)",\s*Stage\(/g' App/Stage/Stage.swift; }
+if [ "${1:-}" = list ]; then scenes; exit; fi
 export APP=build/uitest/Build/Products/Debug-iphonesimulator/iikb.app
 BUNDLE=com.shahidy.iikb
 
@@ -20,7 +23,10 @@ IIKB_STAGE=1 xcodebuild build -project iikb.xcodeproj -scheme iikb -sdk iphonesi
   -derivedDataPath build/uitest -quiet 'OTHER_SWIFT_FLAGS=$(inherited) -DSTAGE'
 touch "$APP"
 [ "${1:-}" != build ] || exit 0
-[ $# -gt 0 ] || set -- $(perl -0ne 'print "$1\n" while /\(\s*"([a-z0-9-]+)",\s*Stage\(/g' App/Stage/Stage.swift)
+if [ $# -eq 0 ]; then
+  while read -r scene; do set -- "$@" "$scene"; done < <(scenes)
+  [ $# -gt 0 ] || { echo "No stage scenes found" >&2; exit 1; }
+fi
 out=${OUT:-shots/raw/stage}
 mkdir -p "$out"
 export IIKB_NOW=${IIKB_NOW:-$(date +%s)}
