@@ -59,7 +59,9 @@ public nonisolated enum VoiceProbe {
         let samples = try AudioConverter().resampleAudioFile(clip)
         if name == "clean" { return removeUnified() }
         if name.hasPrefix("unified") { return try await probeUnified(name, samples) }
-        guard let version = SpeechModel(rawValue: name)?.version else { return say("no Parakeet named \(name)") }
+        guard let version = SpeechModel.all.first(where: { $0.id == name })?.version else {
+            return say("no Parakeet named \(name)")
+        }
         let units: MLComputeUnits =
             switch UserDefaults.standard.string(forKey: "iikbVoiceProbeUnits") {
             case "cpu": .cpuOnly

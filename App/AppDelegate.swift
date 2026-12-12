@@ -17,7 +17,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         let photos = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         Dictation.photosAllowed = photos == .authorized || photos == .limited
-        if Transcriber.hasNeuralEngine { VoiceModel.shared.prepare() }
+        if SettingsStore.voiceEnabled, Transcriber.hasNeuralEngine { VoiceModel.shared.prepare() }
         LanguageDownloads.shared.reload()
         CleanModel.shared.prepare()
         Task {
@@ -220,6 +220,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return Router.shared.show(.settings, settings: .appearance)
         }
         if contexts.contains(where: { $0.url == AppLink.mic }) {
+            guard SettingsStore.voiceEnabled else { return Router.shared.show(.settings, settings: .extensions) }
             Router.shared.show(.home)
             Task { try? await Listener.shared.turnMicOn() }
             return
@@ -229,6 +230,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         guard let request = contexts.lazy.compactMap({ Dictation.Request($0.url) }).first else { return }
+        guard SettingsStore.voiceEnabled else { return Router.shared.show(.settings, settings: .extensions) }
         let fromSelf = request.host == Bundle.main.bundleIdentifier
         Task { await listen(thenOpen: fromSelf ? nil : request.host) }
     }
