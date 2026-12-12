@@ -3,6 +3,7 @@ import UIKit
 
 @testable import FullKeyboard
 @testable import KeyboardCore
+@testable import KeyboardStore
 @testable import KeyboardUI
 
 /// The whole keyboard in this process, as iOS shows it in an app but over a field of the test's own (`Field`): the
@@ -40,6 +41,139 @@ struct KeyboardControllerTests {
         let keyboard = try Keyboard()
         keyboard.bar.onTool(.clipboard)
         #expect(keyboard.panelInKeysPlace)
+    }
+
+    @Test func aChatsShelfCardOpensItsOwnDocumentAndOnlySendHandsItOver() throws {
+        try withChats { account in
+            let keyboard = try Keyboard("Host field", fullAccess: true)
+            keyboard.bar.onMore()
+            let shelf = try #require(Keyboard.find(ChatShelf.self, in: keyboard.menu))
+            let card = try #require(Keyboard.all(UIControl.self, in: shelf).first { $0.accessibilityLabel == "Two" })
+            card.sendActions(for: .touchUpInside)
+            let panel = try #require(Keyboard.find(ChatPanel.self, in: keyboard.panel))
+            let box = try #require(Keyboard.find(MessageField.self, in: keyboard.panel))
+            #expect(keyboard.panelInKeysPlace && panel.room == .grown && !keyboard.panel.showsBack)
+
+            keyboard.write(.dictated("hello"))
+            keyboard.changed()
+            #expect(panel.line.text == "hello" && keyboard.panelInKeysPlace)
+            box.onTap()
+            #expect(!keyboard.keys.isHidden)
+            keyboard.keys.onEvent(.trigger(Key(.return)))
+            box.onReplace(6..<6, "there")
+            #expect(panel.line.text == "hello\nthere")
+            #expect(!UnsentStore.load().contains { $0.service == account.id })
+            box.onSelect(6..<11)
+            keyboard.write(.text("again"))
+            keyboard.changed()
+            panel.onPick(0)
+            #expect(panel.line.text.isEmpty)
+            panel.onBrowse()
+            #expect(keyboard.panelInKeysPlace)
+            keyboard.bar.onChat(1)
+            #expect(panel.line.text == "hello\nagain")
+
+            box.onSend()
+            let message = try #require(UnsentStore.load().first { $0.service == account.id })
+            #expect(message.chat == "two" && message.text == "hello\nagain")
+            #expect(panel.line.text.isEmpty)
+            keyboard.bar.onMore()
+            #expect(!keyboard.keys.isHidden && keyboard.panel.isHidden)
+            keyboard.write(.text("!"))
+            #expect(keyboard.field.text == "Host field!")
+        }
+    }
+
+    @Test func chatsReturnWithTheKeysInTheSameFieldAndLeaveOnARealFieldChange() throws {
+        try withChats { _ in
+            let first = try Keyboard("Host", fullAccess: true)
+            first.bar.onMore()
+            first.menu.onOpen(.chats)
+            let box = try #require(Keyboard.find(MessageField.self, in: first.panel))
+            box.onTap()
+            first.write(.text("Draft"))
+            first.beginAppearanceTransition(false, animated: false)
+            first.endAppearanceTransition()
+
+            let denied = try Keyboard("Host", fieldID: first.field.documentIdentifier)
+            #expect(denied.panel.isHidden)
+            let next = try Keyboard("Host", fullAccess: true, fieldID: first.field.documentIdentifier)
+            let panel = try #require(Keyboard.find(ChatPanel.self, in: next.panel))
+            #expect(panel.line.text == "Draft" && !next.keys.isHidden)
+            next.textDidChange(nil)
+            #expect(!next.panel.isHidden)
+            next.field.documentIdentifier = UUID()
+            next.textDidChange(nil)
+            #expect(next.panel.isHidden && !next.keys.isHidden)
+            next.write(.text("!"))
+            #expect(next.field.text == "Host!")
+        }
+    }
+
+    @Test func chatsNeedFullAccessAndDisablingThemRemovesAnOpenShelfOrPanel() throws {
+        try withChats { _ in
+            let denied = try Keyboard()
+            denied.bar.onMore()
+            #expect(Keyboard.find(ChatShelf.self, in: denied.menu) == nil)
+            denied.show(.chats)
+            #expect(denied.panel.isHidden)
+
+            let keyboard = try Keyboard("Host", fullAccess: true)
+            keyboard.bar.onMore()
+            #expect(Keyboard.find(ChatShelf.self, in: keyboard.menu) != nil)
+            var settings = SettingsStore.load()
+            settings.extensions.remove(.chats)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            #expect(!keyboard.menu.isHidden && Keyboard.find(ChatShelf.self, in: keyboard.menu) == nil)
+            keyboard.show(.chats)
+            #expect(keyboard.panel.isHidden)
+
+            settings.extensions.insert(.chats)
+            settings.extensions.remove(.voice)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            #expect(Keyboard.find(ChatShelf.self, in: keyboard.menu) != nil)
+            #expect(Keyboard.find(TranscriptsPanel.self, in: keyboard.menu) == nil && !keyboard.bar.micInBar)
+            keyboard.menu.onOpen(.chats)
+            let box = try #require(Keyboard.find(MessageField.self, in: keyboard.panel))
+            box.onAttach()
+            #expect(Keyboard.find(PhotoGrid.self, in: keyboard.view) != nil)
+            settings.extensions.remove(.chats)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            #expect(Keyboard.find(PhotoGrid.self, in: keyboard.view) == nil)
+            #expect(!keyboard.keys.isHidden && keyboard.panel.isHidden)
+            keyboard.write(.text("!"))
+            #expect(keyboard.field.text == "Host!")
+
+            ChatAccountStore.save([])
+            settings.extensions.insert(.chats)
+            SettingsStore.save(settings)
+            keyboard.settingsChanged()
+            keyboard.bar.onMore()
+            #expect(Keyboard.find(ChatShelf.self, in: keyboard.menu) == nil)
+        }
+    }
+
+    private func withChats(_ run: (ChatAccount) throws -> Void) throws {
+        let accounts = ChatAccountStore.load()
+        let settings = SettingsStore.load()
+        let shown = Chats.shown.read().value
+        let account = ChatAccount(name: "Notes", url: URL(string: "https://example.invalid/\(UUID())")!)
+        defer {
+            for message in UnsentStore.load() where message.service == account.id { UnsentStore.remove(message) }
+            if let shown { Chats.shown.save(shown) } else { Chats.shown.remove() }
+            ChatAccountStore.save(accounts)
+            SettingsStore.save(settings)
+        }
+        SettingsStore.save(.initial)
+        ChatAccountStore.save([account])
+        let list = ["One", "Two"].map {
+            Chats.Shown.Listed(service: account.id, id: $0.lowercased(), name: $0, line: nil, pinned: false)
+        }
+        try #require(Chats.shown.save(Chats.Shown(list: list, seen: [:])))
+        try run(account)
     }
 
     @Test func theEmojiKeyPutsTheEmojiKeyboardInTheKeysPlaceAndABCBringsThemBack() throws {
@@ -143,8 +277,10 @@ private final class Keyboard: FullKeyboardViewController {
     override var textDocumentProxy: any UITextDocumentProxy { field }
     override var hasFullAccess: Bool { allowsFullAccess }
 
-    init(_ text: String = "") throws {
+    init(_ text: String = "", fullAccess: Bool = false, fieldID: UUID = UUID()) throws {
         field = Field(text)
+        field.documentIdentifier = fieldID
+        allowsFullAccess = fullAccess
         super.init(nibName: nil, bundle: nil)
         loadViewIfNeeded()
         view.frame = CGRect(x: 0, y: 0, width: 402, height: 340)

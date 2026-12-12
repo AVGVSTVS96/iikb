@@ -5,7 +5,16 @@ import UIKit
 /// What the keyboard knows of the host app it is typing into.
 struct HostApp: Equatable, Sendable {
     let bundleID: String?
+    let process: Int32
     let canReturn: Bool
+}
+
+@MainActor protocol DocumentPanel: PanelContent {
+    var minimumFieldHeight: CGFloat { get }
+    var fieldFirst: Bool { get }
+    var onOpen: () -> Void { get }
+    func close(keeping: Bool, bar: SuggestionBar, theme: KeyboardTheme)
+    func updateBar(_ bar: SuggestionBar, origin: CGFloat, keysUp: Bool, theme: KeyboardTheme)
 }
 
 /// An input control contributed by an extension (such as voice): the keyboard owns the bar's mic and the Record Key,
@@ -33,6 +42,8 @@ enum KeyboardMoment {
     case hostLeft
     case hostCameBack(field: String?)
     case settingsChanged
+    case menuClosed
+    case disabled
     /// iOS is short of memory; comes once per warning however many keyboards are alive.
     case memoryWarning
     /// Another keyboard appeared, so this one stops listening to cross-process signals.
@@ -47,6 +58,14 @@ enum KeyboardMoment {
     var fullAccess: Bool { get }
     var settings: KeyboardSettings { get }
     var host: HostApp { get }
+    var fieldID: String? { get }
+    var theme: KeyboardTheme { get }
+    var keysUp: Bool { get }
+    func updateHost()
+    func feedback(_ haptic: KeyHaptics.Kind)
+    func setKeys(up: Bool, replacement: UIView?)
+    func finishWord()
+    func documentChanged(switched: Bool)
     /// Writes text or dictation into the active document (the host field or an open panel's document), without drawing.
     func write(_ write: Write)
     /// Sets or clears a notice in the bar, drawn at the next `changed()`.
@@ -63,13 +82,18 @@ enum KeyboardMoment {
 /// A contribution-based keyboard feature built on `KeyboardSurface`.
 @MainActor protocol KeyboardExtension: AnyObject {
     static var id: ExtensionID { get }
+    static func available(on surface: KeyboardSurface) -> Bool
+    init(surface: KeyboardSurface)
     var input: InputControl? { get }
     var panels: [Panel: PanelContent] { get }
+    func shelves(width: CGFloat) -> [(Panel, PanelResults)]
     func keyboard(_ moment: KeyboardMoment)
 }
 
 extension KeyboardExtension {
+    static func available(on surface: KeyboardSurface) -> Bool { true }
     var input: InputControl? { nil }
     var panels: [Panel: PanelContent] { [:] }
+    func shelves(width: CGFloat) -> [(Panel, PanelResults)] { [] }
     func keyboard(_ moment: KeyboardMoment) {}
 }

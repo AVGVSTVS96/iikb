@@ -16,6 +16,8 @@ final class Chats {
         let line: String?
         let pinned: Bool
 
+        var key: String { service.id + id }
+
         func holds(_ message: UnsentMessage) -> Bool { message.service == service.id && message.chat == id }
     }
 
@@ -91,7 +93,14 @@ final class Chats {
     private var network: Task<Void, Never>?
 
     func reload() {
-        services = ChatAccountStore.load()
+        let current = ChatAccountStore.load()
+        if current != services {
+            stop(disabling: true)
+            services = current
+            list = []
+            open = nil
+            listed = false
+        }
         UnsentStore.prune()
         if list.isEmpty { restore() }
         deliver()
@@ -105,7 +114,7 @@ final class Chats {
 
     /// What the chats showed as the keyboard last went away: the list and each chat's last answer, so a new keyboard,
     /// as after iOS ends one, shows them at once while it asks again.
-    private struct Shown: Codable {
+    struct Shown: Codable {
         struct Listed: Codable {
             var service: String
             var id: String
@@ -118,12 +127,12 @@ final class Chats {
         var seen: [String: [Message]]
     }
 
-    private static let shown = StoredFile<Shown>(URL.applicationSupportDirectory.appending(path: "chats-shown.json"))
+    static let shown = StoredFile<Shown>(URL.applicationSupportDirectory.appending(path: "chats-shown.json"))
 
     /// Notes the list and the last 40 messages of each chat seen, as the keyboard goes away.
     func keep() {
         guard listed, !list.isEmpty else { return }
-        let ids = Set(list.map { $0.service.id + $0.id })
+        let ids = Set(list.map(\.key))
         Self.shown.save(
             Shown(
                 list: list.map {
@@ -150,11 +159,20 @@ final class Chats {
     func start(at kept: String? = nil, opening: Bool = true) {
         stop()
         if list.isEmpty { listed = false }
-        if opening, let shown = list.first(where: { $0.id == kept }) { pick(shown) }
+        if opening {
+            if let shown = list.first(where: { $0.key == kept || $0.id == kept }) {
+                pick(shown)
+            } else {
+                open = nil
+                said = []
+                loaded = false
+            }
+        }
         listing = Task { [weak self, services] in
             var all: [Chat] = []
             var unreachable: [String] = []
             for service in services {
+                guard !Task.isCancelled else { return }
                 if let chats = await Self.list(service) { all += chats } else { unreachable.append(service.name) }
             }
             guard let self, !Task.isCancelled else { return }
@@ -162,7 +180,12 @@ final class Chats {
             listed = true
             problem = unreachable.isEmpty ? nil : "Can’t reach \(unreachable.joined(separator: ", "))."
             deliver()
-            if opening { pick(list.first { $0.id == kept } ?? list.first) } else { report() }
+            if opening {
+                let target = open?.key ?? kept
+                pick(target == nil ? list.first : list.first { $0.key == target || $0.id == target })
+            } else {
+                report()
+            }
         }
     }
 
@@ -170,7 +193,7 @@ final class Chats {
         reading?.cancel()
         dropped = false
         if chat != open {
-            let last = chat.flatMap { seen[$0.service.id + $0.id] }
+            let last = chat.flatMap { seen[$0.key] }
             (said, loaded) = (last ?? [], last != nil)
         }
         open = chat
@@ -184,11 +207,14 @@ final class Chats {
             }
     }
 
-    func stop() {
+    func stop(disabling: Bool = false) {
         listing?.cancel()
         reading?.cancel()
         network?.cancel()
         (listing, reading, network, dropped) = (nil, nil, nil, false)
+        guard disabling else { return }
+        sending?.cancel()
+        sending = nil
     }
 
     /// Keeps `text` and `photos` for the open chat, shown as pending, and sends them. False with no chat open to keep
@@ -213,9 +239,11 @@ final class Chats {
         guard sending == nil else { return }
         sending = Task { [weak self] in
             var waiting: Set<String> = []
-            while let self, let (next, service) = oldest(outside: waiting) {
+            while !Task.isCancelled, let self, let (next, service) = oldest(outside: waiting) {
                 let answered = answers
-                guard await Self.send(next, to: service) else {
+                let delivered = await Self.send(next, to: service)
+                guard !Task.isCancelled else { return }
+                guard delivered else {
                     waiting.insert(next.service + next.chat)
                     stuck.insert(next.service + next.chat)
                     problem = "Can’t reach \(service.name). What you sent is kept and goes again."
@@ -230,6 +258,7 @@ final class Chats {
                 }
                 report()
             }
+            guard !Task.isCancelled else { return }
             self?.sending = nil
             self?.report()
         }
@@ -256,7 +285,7 @@ final class Chats {
             guard read.version != version || problem != nil else { continue }
             version = read.version
             said = read.messages
-            seen[chat.service.id + chat.id] = said
+            seen[chat.key] = said
             answers += 1
             loaded = true
             problem = nil

@@ -54,6 +54,10 @@ final class MenuView: UIView {
 
     /// Opens the menu with these shelves: each panel's results are reset, as a panel's are when it opens.
     func open(_ shelves: [(Panel, PanelResults)]) {
+        guard isHidden || !self.shelves.elementsEqual(shelves, by: { $0.panel == $1.0 && $0.content === $1.1 }) else {
+            return
+        }
+        isHidden = false
         self.shelves.forEach { $0.shelf.removeFromSuperview() }
         self.shelves = shelves.map { panel, content in
             let shelf = MenuShelf(panel.title, id: "\(panel)", image: panel.icon(16), color: panel.color, content)
@@ -65,6 +69,12 @@ final class MenuView: UIView {
         scroll.contentOffset = .zero
         opened = true
         setNeedsLayout()
+    }
+
+    func close() {
+        isHidden = true
+        shelves.forEach { $0.shelf.removeFromSuperview() }
+        shelves = []
     }
 
     func show(

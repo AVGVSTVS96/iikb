@@ -112,11 +112,11 @@ import UIKit
         case .hostCameBack(let field):
             local.appeared(in: field)
             if surface?.fullAccess == true, !Dictation.micIsOn { local.prepare() }
-        case .settingsChanged:
-            if surface?.settings.extensions.contains(.voice) == false {
-                local.keyboardWillHide()
-                stopObserving()
-            }
+        case .disabled:
+            local.keyboardWillHide()
+            stopObserving()
+        case .settingsChanged, .menuClosed:
+            break
         case .memoryWarning:
             local.memoryWarning()
         case .superseded:
