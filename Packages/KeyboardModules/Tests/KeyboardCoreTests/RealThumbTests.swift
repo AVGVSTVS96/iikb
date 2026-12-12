@@ -103,6 +103,20 @@ struct RealThumbTests {
         #expect(typist.document.text == first + second)
     }
 
+    @Test func anOldCompletionCannotCutOffLettersTypedWhileTheBarCatchesUp() throws {
+        var typist = Typist()
+        typist.type("ever")
+        try typist.rank()
+        let every = try #require(typist.engine.suggestions.first { $0.text == "every" })
+        typist.type("yt")
+        typist.engine.accept(every, in: typist.document)
+        #expect(typist.document.text == "everyt")
+        try typist.rank()
+        let fresh = try #require(typist.engine.suggestions.first { $0.text == "everything" })
+        typist.engine.accept(fresh, in: typist.document)
+        #expect(typist.document.text == "everything ")
+    }
+
     @Test func lateSuggestionsStayVisibleButCannotReplaceTheNextWord() throws {
         var typist = Typist()
         typist.type("ever")
