@@ -162,7 +162,7 @@ private struct ServiceForm<Item: Service>: View {
             Column {
                 Box(
                     footer: problem
-                        ?? "iikb sends the token with each request, so the \(Item.noun.lowercased()) can tell it’s you."
+                        ?? "iikb sends the token with each request so the service can tell it’s you."
                 ) {
                     TextField("Name", text: $name)
                         .textInputAutocapitalization(.words)

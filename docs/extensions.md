@@ -45,13 +45,13 @@ you, in any app
   │ tap the box: keys come up under it, same height
   │ the box's ↑ sends to the open chat; return starts a new line
   ▼
-iikb ──► your extension ──► wherever it sends
+iikb ──► your service ──► wherever it sends
      ◄── replies show as they come
 ```
 
 Chats is about reading and dictating, so it opens with the keys down and the chat filling a keyboard grown for it. The chats are tabs in the bar; hold them to list every chat. With the keys up the tabs and More stay put, at the chat's top. The box has no mic of its own: the keyboard's mic (at the bar's end, or the Record Key while the keys show) dictates into it like any field, and ↑ grows in at its end once there's something to send, so a message is said and sent without the keys. A dictation leaves the keys up or down as they were and lands in the box as one edit, waiting for ↑. The paperclip beside the box puts your newest photos in the keys' place: tap up to ten to attach them, numbered in the order picked, and ↑ sends them with what's in the box as their caption. They show in the chat as one album, the caption under them, and a message that couldn't go is marked with a red !. Without access to your photos, which Full Access doesn't include, Allow Photos opens iikb for iOS to ask, or Settings once you've said Don't Allow. If the keyboard goes away with a chat open, as when the mic or Allow Photos opens iikb, the chat comes back as you left it in the same field, and never in another app. Tapping the box brings the keys up under it, with the bar's suggestions on them and the chat still above; tapping the messages puts them away. The keyboard keeps one height from the moment a chat opens, so the app above moves once. On a short screen, like the folded Duo held sideways, the chat takes room from the app so its tabs and box still fit over the keys or your photos.
 
-## Writing one
+## Writing a chat service
 
 One file of TypeScript, on Bun. `extensions/iikb.ts` serves it; you write three functions.
 
@@ -88,7 +88,7 @@ Open Settings › Extensions › Add Chat Account. Enter a name, an address and 
 iikb://extension?name=hex&url=https%3A%2F%2Fexample.ts.net%2Fhex&token=secret
 ```
 
-Turn on Chats and Allow Full Access. Use `https` or, on your local network, `http`.
+Turn on Chats and Allow Full Access. Use `https`, or `http` for `localhost` or a `.local` address.
 
 ## What iikb asks
 
@@ -102,4 +102,4 @@ POST <url>/<chat> { text, id, files? } → 2xx once it's sent
      files: [{ type: "image/jpeg", data: <base64>, width, height }]
 ```
 
-iikb asks for the open chat's messages again as soon as each answer comes, and stops when the panel closes. It doesn't retry on a timer: a read that fails says so in the panel, and iikb asks again when you tap the chat, send, the network changes or the keyboard comes back. So keep your address answering through your own restarts, and hold a request you can't answer yet instead of refusing it, as hex does behind [its door](https://github.com/AVGVSTVS96/hex/tree/main/channels/iikb#the-door). A message you send is kept on the device and shown in its chat as pending; until the extension answers 2xx for it, iikb sends it again under the same `id` whenever the keyboard appears or a chat's messages come. An extension gets only what you write and the photos you attach in its panel, never anything else you type.
+iikb asks for the open chat's messages again as soon as each answer comes, and stops when the panel closes. It doesn't retry on a timer: a read that fails says so in the panel, and iikb asks again when you tap the chat, send, the network changes or the keyboard comes back. So keep your address answering through your own restarts, and hold a request you can't answer yet instead of refusing it, as hex does behind [its door](https://github.com/AVGVSTVS96/hex/tree/main/channels/iikb#the-door). iikb keeps each outgoing message on the device and marks it pending until the service responds with a 2xx status. While Chats is on, the keyboard tries again with the same `id` when it appears or receives messages. A chat service receives only the messages and photos you send in its chats.
