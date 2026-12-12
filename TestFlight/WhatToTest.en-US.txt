@@ -1,4 +1,5 @@
-- Autocorrect can now fix a real word that's wrong for the sentence. Type "not good between us" and let your tap on g land on the edge of f: it should still come out "good". Words you type cleanly are left alone.
-- Missing apostrophes: type "Ill be there" or "lets not" without the apostrophe. iikb should add it when the sentence calls for it, and leave "its color" and "well done" as typed.
-- Missed spaces: type "theres astrange noise" and it should become "there's a strange noise". Typing should feel just as quick as before.
-- A long day: keep iikb as your keyboard while you switch between many apps for hours. Keys should answer at once, and holding a key or delete should never keep repeating after you let go.
+- In iikb's Settings › Extensions: turn Voice and Chats on or off, and pick your voice model there too. Turn one off and its buttons should leave the keyboard. Turning Voice off while you're recording should stop the mic.
+- Dictation that arrives late: start dictating in one chat or text field, then switch to another before the words come in. They should land where you started, never in the new place.
+- Photos in Chats: add a photo to a draft, switch to another chat and come back. The photo should still be with its draft.
+- Suggestions: tap one while you're still typing fast. Letters you typed just before the tap should stay. Suggestions should never cover the bar's buttons.
+- On iPad: type in one field, move to another that ends with the same words, and tap Undo. It should only undo what you did in the field you're in.
