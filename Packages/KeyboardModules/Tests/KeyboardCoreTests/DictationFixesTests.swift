@@ -108,6 +108,25 @@ struct DictationFixesTests {
         #expect(vocabulary.corrected("cloud and clod") == "Claude and Claude")
     }
 
+    @Test func possessivesReplayTheEditedSpellingAndRespectExistingAliases() throws {
+        let edits = twice("ask cloud’s team", "ask Claude’s team")
+        var vocabulary = Vocabulary()
+        let fix = try #require(vocabulary.suggestedFixes(from: edits).first)
+        #expect(vocabulary.accept(fix) == true)
+        for mark in ["'", "’", "‘"] {
+            let heard = "ask cloud" + mark + "s team"
+            #expect(vocabulary.corrected(heard) == "ask Claude’s team")
+            var manual = Vocabulary([.init("Sky", heardAs: ["cloud"])])
+            #expect(manual.suggestedFixes(from: edits).isEmpty)
+            #expect(manual.accept(fix) == false)
+            #expect(manual.corrected(heard) == "ask Sky" + mark + "s team")
+        }
+        #expect(vocabulary.corrected("ask cloud today") == "ask cloud today")
+        let alias = Vocabulary([.init("Sky", heardAs: ["cloud’s"])])
+        #expect(alias.corrected("cloud's team") == "Sky team")
+        #expect(alias.suggestedFixes(from: edits).isEmpty)
+    }
+
     @Test func dismissalSurvivesRelearningAndCanBeUndone() throws {
         var vocabulary = Vocabulary()
         let pair = twice("we use open code daily", "we use OpenCode daily")

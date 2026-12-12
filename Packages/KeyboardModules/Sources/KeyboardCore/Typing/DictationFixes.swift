@@ -34,15 +34,15 @@ public struct DictationFix: Equatable, Sendable {
                 start = edit.old.upperBound
                 guard let source = typed.phrase(edit.old), let target = final.phrase(edit.new) else { continue }
                 let key = source.lowercased()
-                let spelling = final.spelling(target, at: edit.new.lowerBound)
-                let targetKey = spelling.lowercased()
+                let spelling = final.spelling(in: edit.new)
+                let targetKey = Words.plain(spelling).lowercased()
                 guard source != spelling, Self.plausible(key, targetKey) else { continue }
                 if key == targetKey && target == key {
                     conflictingCase.insert(key)
                     continue
                 }
                 var candidate = candidates[key]?[targetKey] ?? Evidence(spelling: spelling)
-                if candidate.spelling != spelling, spelling.contains(where: \.isUppercase) {
+                if Words.plain(candidate.spelling) != Words.plain(spelling), spelling.contains(where: \.isUppercase) {
                     if candidate.spelling.contains(where: \.isUppercase) { conflictingCase.insert(key) }
                     candidate.spelling = spelling
                 }
@@ -100,7 +100,9 @@ public struct DictationFix: Equatable, Sendable {
             return words[span].joined(separator: " ")
         }
 
-        func spelling(_ phrase: String, at index: Int) -> String {
+        func spelling(in span: Range<Int>) -> String {
+            let index = span.lowerBound
+            let phrase = ranges[span].map { String(characters[$0]) }.joined(separator: " ")
             guard phrase.first?.isUppercase == true, !phrase.dropFirst().contains(where: \.isUppercase),
                 words[index] != "I", !words[index].hasPrefix("I'")
             else { return phrase }

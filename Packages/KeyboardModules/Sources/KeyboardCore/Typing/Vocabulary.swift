@@ -79,14 +79,12 @@ public struct Vocabulary: Codable, Equatable, Sendable {
                 if count <= 4, gaps.allSatisfy({ $0.allSatisfy { $0 == " " || $0 == "-" } }),
                     !Self.isGlued(characters, before: start, after: end, by: Self.glue)
                 {
-                    var said = String(characters[start..<end])
-                    if spellings[Self.key(said)] == nil, let last = said.last, last == "s" || last == "S",
-                        let mark = said.dropLast().last, mark == "'" || mark == "’"
-                    {
-                        possessive = String(said.suffix(2))
-                        said = String(said.dropLast(2))
-                    }
+                    let said = String(characters[start..<end])
                     term = spellings[Self.key(said)]
+                    if term == nil, let base = Self.possessiveBase(said) {
+                        possessive = String(said.suffix(2))
+                        term = spellings[Self.key(base)]
+                    }
                 }
                 if term == nil, let lexicon, gaps.allSatisfy({ $0 == " " || $0 == "-" || $0 == "." }),
                     !Self.isGlued(characters, before: start, after: end, by: Self.glue.subtracting(["."]))
@@ -324,7 +322,14 @@ public struct Vocabulary: Codable, Equatable, Sendable {
     }
 
     static func key(_ spelling: some StringProtocol) -> String {
-        String(spelling.lowercased().filter { $0 != " " && $0 != "-" })
+        Words.plain(spelling.lowercased().filter { $0 != " " && $0 != "-" })
+    }
+
+    private static func possessiveBase(_ word: String) -> Substring? {
+        guard word.last == "s" || word.last == "S", let mark = word.dropLast().last,
+            Words.apostrophes.contains(mark)
+        else { return nil }
+        return word.dropLast(2)
     }
 
     /// A spelling as it's said, its dots as "dot".
@@ -418,11 +423,15 @@ extension Vocabulary {
         let words = fix.source.split(separator: " ")
         var sources: Set<String> = []
         for start in words.indices {
-            for end in start..<words.count { sources.insert(words[start...end].joined()) }
+            for end in start..<words.count {
+                let key = Self.key(words[start...end].joined())
+                sources.insert(key)
+                if let base = Self.possessiveBase(key) { sources.insert(String(base)) }
+            }
         }
         for term in terms {
             for alias in [term.term] + term.heardAs {
-                let key = Self.key(Words.plain(alias))
+                let key = Self.key(alias)
                 if sources.contains(key) || key == target && term.term != spelling { return false }
             }
         }
