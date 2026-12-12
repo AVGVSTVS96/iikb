@@ -52,7 +52,7 @@ A keyboard engine checks `available` before recording. Use `.managed` for a mode
 
 By default a new model only receives dictations started with it. Apple Speech recovers unfinished recordings on the device. Set `acceptsSavedRecordings` to let an on-device model handle recovery and Transcribe Again itself. All models included in iikb run on device. Adding a cloud service would also need a separate opt-in that explains where the audio goes and keeps recovery local.
 
-To time a local model on a development iPhone, use [`scripts/voiceprobe`](../scripts/voiceprobe) with its ID and a test WAV. For example, `scripts/voiceprobe apple sample.wav` copies the clip through the Mac named `mac`, relaunches the installed app and runs the model three times. This measures loading and transcription time. Check accuracy separately against the words spoken.
+To measure load and transcription time on an iPhone, connect it to a Mac with Xcode and set up SSH access to that Mac under the host alias `mac`. The iPhone needs a development build of iikb from [`scripts/phone`](../scripts/phone) that includes the model. Run [`scripts/voiceprobe`](../scripts/voiceprobe) with the model ID and a test WAV, for example `scripts/voiceprobe apple sample.wav`. It copies the clip to the phone, relaunches iikb and transcribes the clip three times. Check accuracy separately against the words spoken.
 
 ## Connecting a chat service
 
