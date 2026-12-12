@@ -13,7 +13,8 @@
         private let text = UILabel()
         private let glass = UIVisualEffectView(effect: UIGlassEffect())
         private let ready = UIView()
-        private var updates: UIUpdateLink?
+        private var updates: CADisplayLink?
+        private var played = false
         private var waiting: String?
         private lazy var bottom = keyboard.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
 
@@ -95,30 +96,40 @@
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            guard updates == nil else { return }
-            let updates = UIUpdateLink(view: view)
-            self.updates = updates
+            guard ready.isHidden, updates == nil else { return }
             waitFor("first frame")
-            var played = false
-            updates.requiresContinuousUpdates = true
-            updates.addAction(to: .afterUpdateComplete) { [weak self] link, _ in
-                guard let self else { return }
-                if let pending = keyboard.stageWaitingFor { return waitFor(pending) }
-                if field.telling { return waitFor("field change") }
-                if !played {
-                    guard !stage.chats || StageChats.shared.listening else { return waitFor("chat service") }
-                    played = true
-                    waitFor("scene layout")
-                    for step in stage.steps { keyboard.stage(step) }
-                    return
-                }
-                guard !stage.chats || keyboard.stageReady(.chats) else { return waitFor("chat contents") }
-                link.isEnabled = false
-                ready.isHidden = false
-                UIAccessibility.post(notification: .layoutChanged, argument: nil)
-                writeOutline()
+            let link = CADisplayLink(target: self, selector: #selector(afterFrame))
+            updates = link
+            link.add(to: .main, forMode: .common)
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            updates?.invalidate()
+            updates = nil
+        }
+
+        @objc private func afterFrame(_ link: CADisplayLink) {
+            view.layoutIfNeeded()
+            if let pending = keyboard.stageWaitingFor { return waitFor(pending) }
+            if field.telling { return waitFor("field change") }
+            if !played {
+                guard !stage.chats || StageChats.shared.listening else { return waitFor("chat service") }
+                played = true
+                waitFor("scene layout")
+                for step in stage.steps { keyboard.stage(step) }
+                return
             }
-            updates.isEnabled = true
+            guard !stage.chats || keyboard.stageReady(.chats) else { return waitFor("chat contents") }
+            if waiting != nil {
+                waiting = nil
+                return
+            }
+            link.invalidate()
+            updates = nil
+            ready.isHidden = false
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+            writeOutline()
         }
 
         private func waitFor(_ reason: String) {
