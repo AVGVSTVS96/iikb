@@ -207,7 +207,7 @@ import UIKit
         surface.updateHost()
         let host = surface.host
         guard host.canReturn else {
-            surface.say("Opening iikb would close this. Turn on photos from Chats in another app.")
+            surface.say("To allow photos, open Chats in another app. iikb can’t bring you back here.")
             return surface.changed()
         }
         askedFrom = host.process

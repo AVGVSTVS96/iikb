@@ -22,7 +22,7 @@ nonisolated extension SpeechModel {
     public static let ultra = parakeet(
         id: "ultra", version: .ultra, title: "Parakeet Ultra",
         detail:
-            "A little more accurate. Each time iikb opens, it takes minutes to get ready and runs warm. With the mic off, the keyboard uses v3 if it's downloaded."
+            "A little more accurate. It takes minutes to get ready each time iikb opens and can make your device hot. With the mic off, the keyboard uses v3 if it's downloaded."
     )
 
     private static func parakeet(id: String, version: AsrModelVersion, title: String, detail: String) -> Self {

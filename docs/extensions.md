@@ -6,7 +6,7 @@ In Settings › Extensions, choose whether Voice and Chats appear on the keyboar
 
 Voice records the audio, sends the text back to the right field and keeps a transcript. A speech model takes a finished recording (16 kHz mono floats) and returns the words it heard. iikb applies your Dictionary and Writing Style.
 
-For an engine that runs in the app, add a Swift file to [VoiceModels](../Packages/Voice/Sources/VoiceModels) and append its `SpeechModel` to [`VoiceModel.models`](../Packages/Voice/Sources/VoiceModels/VoiceModel.swift). The keyboard can open the app to record. The engine and its dependencies stay out of the keyboard.
+For an engine that runs in the app, add a Swift file to [VoiceModels](../Packages/Voice/Sources/VoiceModels) and change [`VoiceModel.models`](../Packages/Voice/Sources/VoiceModels/VoiceModel.swift) to `SpeechModel.all + [.yourModel]`. The keyboard can open the app to record. The engine and its dependencies stay out of the keyboard.
 
 For an engine that can also run inside the keyboard, put it in [VoiceCore](../Packages/KeyboardModules/Sources/VoiceCore) and add it to [`SpeechModel.all`](../Packages/KeyboardModules/Sources/VoiceCore/SpeechModel.swift) instead. Settings › Voice lists both kinds. Each model needs a unique, stable ID so updates keep your choice.
 
@@ -69,7 +69,7 @@ export default chats({
 
 - `list()`: the chats, `{ id, name, line?, pinned? }`. Pinned ones come first.
 - `read(chat, after)`: the chat's messages, `{ from, text, pending?, files? }`, oldest first, with a `version` that changes when they do. `from` is `me` for yours. With `after`, hold the answer until the messages are no longer at that version, or about 25 seconds, so a reply reaches the keyboard the moment it's written.
-- `files`, in a message: `{ name, url, type?, width?, height? }`, `type` its MIME type and a photo's `width` and `height` its pixels, so it takes its shape before it loads. iikb sends the account token only to the service’s own origin. A file on another host needs a self-contained HTTPS link. `chats()` answers every GET as a chat, so give a full address, or route file paths before calling `answer`. A photo (`image/…`) shows as one; a tap opens it large, and holding it offers Copy. Any other file shows as its name. A message that is only a file has `text: ""`; a photo's caption is its text.
+- `files`, in a message: `{ name, url, type?, width?, height? }`, `type` its MIME type and a photo's `width` and `height` its pixels, so it takes its shape before it loads. iikb sends the account token only to the service's own origin. A file on another host needs an `https` link that works without the token. `chats()` answers every GET as a chat, so give a full address, or route file paths before calling `answer`. A photo (`image/…`) shows as one; a tap opens it large, and holding it offers Copy. Any other file shows as its name. A message that is only a file has `text: ""`; a photo's caption is its text.
 - `send(chat, text, id, photos)`: your words, and the photos you attached, each `{ type, bytes, width?, height? }`, a JPEG or PNG and its pixels, up to ten. `id` names the message, so a retry after a lost answer can send it once. A message that is only photos has `text: ""`.
 
 ```sh
