@@ -22,6 +22,7 @@ public struct Vocabulary: Codable, Equatable, Sendable {
     }
 
     public var terms: [Term]
+    public private(set) var reviewed: Set<String>?
 
     /// The words you type: the ones a dictation may become (`often`) and every one you've typed twice or more (`own`),
     /// which none of them replaces.
@@ -374,5 +375,57 @@ public struct Vocabulary: Codable, Equatable, Sendable {
             previous = row
         }
         return previous[b.count]
+    }
+}
+
+extension Vocabulary {
+    public func suggestedFixes(from outcomes: some Sequence<DictationDraft.Outcome>) -> [DictationFix] {
+        let fixes = DictationFix.learned(from: outcomes)
+        let groups = Dictionary(grouping: fixes) { Self.key($0.source) }
+        return fixes.filter { groups[Self.key($0.source)]?.count == 1 && allows($0, as: $0.spelling) }
+    }
+
+    public mutating func accept(_ fix: DictationFix, as spelling: String? = nil) -> Bool {
+        let spelling = spelling ?? fix.spelling
+        guard allows(fix, as: spelling) else { return false }
+        if let index = terms.firstIndex(where: { $0.term == spelling }) {
+            terms[index].heardAs.append(fix.source)
+        } else {
+            let aliases = Self.key(fix.source) == Self.key(spelling) ? [] : [fix.source]
+            terms.append(Term(spelling, heardAs: aliases))
+        }
+        dismiss(fix)
+        return true
+    }
+
+    public mutating func dismiss(_ fix: DictationFix) {
+        if reviewed == nil { reviewed = [] }
+        reviewed?.insert(Self.key(fix.source))
+    }
+
+    public mutating func reconsider(_ source: String) {
+        reviewed?.remove(Self.key(source))
+        if reviewed?.isEmpty == true { reviewed = nil }
+    }
+
+    private func allows(_ fix: DictationFix, as spelling: String) -> Bool {
+        let source = Self.key(fix.source)
+        let target = Self.key(spelling)
+        guard reviewed?.contains(source) != true, !target.isEmpty, spelling != fix.source,
+            spelling.first?.isWhitespace == false, spelling.last?.isWhitespace == false,
+            !spelling.contains(where: \.isNewline)
+        else { return false }
+        let words = fix.source.split(separator: " ")
+        var sources: Set<String> = []
+        for start in words.indices {
+            for end in start..<words.count { sources.insert(words[start...end].joined()) }
+        }
+        for term in terms {
+            for alias in [term.term] + term.heardAs {
+                let key = Self.key(Words.plain(alias))
+                if sources.contains(key) || key == target && term.term != spelling { return false }
+            }
+        }
+        return true
     }
 }
