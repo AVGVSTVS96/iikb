@@ -239,7 +239,10 @@ struct ArchitectureTests {
         else { return [] }
         var files: [URL] = []
         for case let url as URL in walk {
-            if skipped.contains(url.lastPathComponent) {
+            if skipped.contains(url.lastPathComponent)
+                || url.lastPathComponent == "worktrees"
+                    && url.deletingLastPathComponent().lastPathComponent == ".claude"
+            {
                 walk.skipDescendants()
                 continue
             }

@@ -12,6 +12,6 @@ check=../iikb-check
 exec 9>"$check.lock"
 flock -n 9 || { echo "waiting for another scripts/check to finish" >&2; flock 9; }
 mkdir -p "$check"
-rsync -rlp --checksum --delete --exclude .git --exclude /build --exclude .build --exclude /xtool --exclude /shots ./ "$check/"
+rsync -rlp --checksum --delete --exclude .git --exclude /.claude/worktrees --exclude /scratch --exclude /build --exclude .build --exclude /xtool --exclude /shots ./ "$check/"
 cd "$check"
 xtool dev build
