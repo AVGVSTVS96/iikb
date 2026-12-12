@@ -273,7 +273,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let alert = UIAlertController(
             title: "Add “\(added.name)”?",
             message:
-                "With Allow Full Access on, its chats open from the keyboard’s menu, and what you write and the photos you attach in them go to \(added.url.host() ?? "it").",
+                "With Chats and Full Access on, you can open these chats from the keyboard menu. Messages and photos you send there go to \(added.url.host() ?? "this service").",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))

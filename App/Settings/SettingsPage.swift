@@ -50,7 +50,7 @@ struct SettingsPage: View {
             case .voice: ("waveform", .red)
             case .writing: ("textformat", .orange)
             case .dictionary: ("character.book.closed.fill", .brown)
-            case .chatAccounts: ("bubble.left.and.bubble.right.fill", .green)
+            case .chatAccounts: ("puzzlepiece.extension.fill", .green)
             case .sources: ("antenna.radiowaves.left.and.right", .teal)
             case .access: ("switch.2", .indigo)
             case .privacy: ("hand.raised.fill", .blue)
@@ -75,7 +75,7 @@ struct SettingsPage: View {
             case .voice: VoiceModel.shared.model.title
             case .writing: settings.dictationStyle.title
             case .dictionary: words == 1 ? "1 word" : "\(words.formatted()) words"
-            case .chatAccounts: model.chatAccounts.isEmpty ? "None" : model.chatAccounts.count.formatted()
+            case .chatAccounts: ExtensionsPage.summary
             case .sources: model.sources.isEmpty ? "None" : model.sources.count.formatted()
             case .access: AppStatus.shared.isSetUp ? "All Set" : "Needs Setup"
             case .about: AboutPage.version
@@ -88,9 +88,8 @@ struct SettingsPage: View {
         /// Whether the page opens on a box's header, which beside the list sits level with the list's first header.
         @MainActor var opensOnHeader: Bool {
             switch self {
-            case .voice, .privacy, .changelog: true
+            case .voice, .chatAccounts, .privacy, .changelog: true
             case .sources: !SettingsModel.shared.sources.isEmpty
-            case .chatAccounts: !SettingsModel.shared.chatAccounts.isEmpty
             default: false
             }
         }
@@ -203,7 +202,7 @@ struct SettingsContent: View {
             case .voice: VoiceSettings()
             case .writing: WritingSettings()
             case .dictionary: VocabularyView()
-            case .chatAccounts: ServicesPage<ChatAccount>()
+            case .chatAccounts: ExtensionsPage()
             case .sources: ServicesPage<Source>()
             case .access: SetupPage()
             case .privacy: PrivacyPage()
