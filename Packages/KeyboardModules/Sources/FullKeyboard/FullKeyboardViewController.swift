@@ -147,10 +147,26 @@ open class FullKeyboardViewController: UIInputViewController {
     /// come, often after the app went to the background and iOS tore the proxy down, and reading it then crashes
     /// (EXC_BAD_ACCESS in `_UITextDocumentInterface`, builds 966 to 1059, 10 and 11 November).
     private var hostField = HostField()
-    private struct HostField {
+    struct HostField {
         var traits = InputTraits()
         var isPrivate: Bool { traits.isPrivate }
         var selected = ""
+        private var protected: Set<String> = []
+        private var awaitingID = false
+
+        mutating func read(_ proxy: UITextDocumentProxy, id: String?) {
+            let previous = isPrivate
+            traits = InputTraits(proxy)
+            selected = proxy.selectedText ?? ""
+            if let id {
+                if traits.isPrivate || awaitingID { protected.insert(id) }
+                awaitingID = false
+                traits.isPrivate = protected.contains(id)
+            } else {
+                awaitingID = awaitingID || traits.isPrivate
+                traits.isPrivate = previous || awaitingID
+            }
+        }
     }
 
     override open func loadView() {
@@ -601,20 +617,22 @@ open class FullKeyboardViewController: UIInputViewController {
     private func syncWithDocument() {
         guard appeared else { return }
         let proxy = textDocumentProxy
-        hostField = HostField(traits: InputTraits(proxy), selected: proxy.selectedText ?? "")
+        let next = proxy.field
+        hostField.read(proxy, id: next)
         if hostField.isPrivate, engine.log != nil {
             keepLog()
             engine.log = nil
         }
         if documentPanel != nil {
             // WARNING: iOS takes the field from a keyboard it's about to end (the iPad, back in an app), which isn't a move.
-            guard let now = proxy.field, now != field else { return render() }
+            guard let next, next != field else { return render() }
             leaveDocument(keeping: false)
         }
+        let changed = next != field
+        if changed { leaveField() }
         engine.update(hostField.traits)
-        if proxy.field != field {
-            field = proxy.field
-            leaveField()
+        if changed {
+            field = next
             notify(
                 .fieldChanged(
                     field, outcomes: engine.takeDictations(),
@@ -636,6 +654,8 @@ open class FullKeyboardViewController: UIInputViewController {
     }
 
     private func leaveField() {
+        deleteRepeat = nil
+        keyboardView.cancelTouches()
         engine.leaveField()
         suggestionBar.update([], emoji: [], enabled: false, theme: theme)
     }

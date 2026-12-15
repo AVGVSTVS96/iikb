@@ -10,6 +10,38 @@ import UIKit
 /// menu, the panels and the emoji keyboard taking the keys' place and giving it back, and the menu's edits.
 @MainActor
 struct KeyboardControllerTests {
+    @Test func aTemporaryCodeHintProtectsTheFieldWithoutChangingItsTypingRules() {
+        let proxy = Field("")
+        var host = FullKeyboardViewController.HostField()
+        proxy.textContentType = .oneTimeCode
+        host.read(proxy, id: "first")
+        #expect(host.isPrivate)
+        #expect(host.traits.allowsCorrection)
+        proxy.textContentType = nil
+        proxy.insertText("134679")
+        host.read(proxy, id: "first")
+        #expect(host.isPrivate)
+        host.read(proxy, id: nil)
+        #expect(host.isPrivate)
+        host.read(Field(""), id: "second")
+        #expect(!host.isPrivate)
+        host.read(proxy, id: "first")
+        #expect(host.isPrivate)
+    }
+
+    @Test func secureInputBeforeAnIdentifierArrivesStaysPrivate() {
+        let proxy = Field("")
+        var host = FullKeyboardViewController.HostField()
+        proxy.isSecureTextEntry = true
+        host.read(proxy, id: nil)
+        #expect(host.isPrivate)
+        proxy.isSecureTextEntry = false
+        host.read(proxy, id: "first")
+        #expect(host.isPrivate)
+        host.read(Field(""), id: "second")
+        #expect(!host.isPrivate)
+    }
+
     @Test func theMenuTakesTheKeysPlaceAndMoreGivesThemBack() throws {
         let keyboard = try Keyboard()
         keyboard.bar.onMore()
@@ -492,6 +524,8 @@ private final class Field: NSObject, UITextDocumentProxy {
     var selectedText: String? { selected == 0 ? nil : String(text.dropFirst(caret).prefix(selected)) }
     var documentInputMode: UITextInputMode? { nil }
     var documentIdentifier = UUID()
+    var textContentType: UITextContentType!
+    var isSecureTextEntry = false
     var hasText: Bool { !text.isEmpty }
 
     func insertText(_ inserted: String) {

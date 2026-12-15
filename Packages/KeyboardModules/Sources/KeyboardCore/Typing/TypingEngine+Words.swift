@@ -178,12 +178,12 @@ extension TypingEngine {
                     trailing: chosen.count + 1)
                 context = Words.context(before: Words.current(in: self.text.before), in: self.text.before)
                 if let typed = undo.typedFollowing {
-                    history.choose(typed, keeping: true, in: corrector)
+                    history.choose(typed, keeping: true, in: learner)
                 }
             } else {
                 chosen = undo.original
             }
-            history.choose(undo.original, over: undo.replacement, keeping: true, in: corrector)
+            history.choose(undo.original, over: undo.replacement, keeping: true, in: learner)
             pending?.word = chosen
             tally.undone += 1
         case .literal, .answer, .correction, .candidate, .snippet:
@@ -192,13 +192,13 @@ extension TypingEngine {
             }
             if suggestion.kind == .literal {
                 chosen = whole
-                history.choose(whole, keeping: true, in: corrector)
+                history.choose(whole, keeping: true, in: learner)
             } else {
                 write(chosen, replacing: whole.count, in: document)
                 if whole.contains(where: Words.apostrophes.contains)
                     || chosen.contains(where: Words.apostrophes.contains)
                 {
-                    history.choose(chosen, over: whole, in: corrector)
+                    history.choose(chosen, over: whole, in: learner)
                 }
                 tally.picked += 1
                 tally.characters += max(chosen.count - whole.count, 0) + 1
@@ -224,7 +224,7 @@ extension TypingEngine {
         guard !defersSuggestions || !suggestionsAreStale && emojiSuggestions.contains(emoji) else { return }
         let (word, tail) = suggested
         guard text.before[..<word.startIndex] == suggestionsBefore else { return }
-        emojiHistory.use(emoji)
+        if !traits.isPrivate { emojiHistory.use(emoji) }
         tally.emoji += 1
         learnPending()
         revert = nil
@@ -275,7 +275,8 @@ extension TypingEngine {
     /// Marks the suggestions out of date: ranks them now, or leaves them for a `SuggestionJob`. The key map is made now
     /// either way, since the next touch reads it.
     public mutating func suggestionsChanged() {
-        revision += 1
+        revision = SuggestionRevision()
+        if traits.isPrivate { corrector?.forgetContext() }
         if defersSuggestions { suggestionsAreStale = true } else { refreshSuggestions() }
         keyMap = corrector?.keyMap(after: wordForKeys)
     }
@@ -299,11 +300,10 @@ extension TypingEngine {
         return SuggestionJob(engine: copy)
     }
 
-    /// Keeps a finished job's rankings while what's learned is unchanged, so the space's autocorrect finds them ready,
-    /// and shows its suggestions unless the text changed after the job was packed.
     public mutating func finish(_ job: SuggestionJob) {
-        if let snapshot = job.engine.corrector { corrector?.adopt(snapshot) }
-        guard job.engine.revision == revision else { return }
+        guard job.engine.revision === revision, let snapshot = job.engine.corrector,
+            corrector?.adopt(snapshot) == true
+        else { return }
         let logged = begins(.ranked)
         defer { if logged { ends() } }
         suggestions = job.engine.suggestions
@@ -366,7 +366,7 @@ extension TypingEngine {
         {
             write(stray.restored + joined, replacing: word.count + stray.swallowed.count, in: document)
             revert = Revert(original: stray.swallowed + final, replacement: stray.restored + joined)
-            if stray.counted { corrector.changeMemory { $0.unrecordSpaceAfterSpace(keepingKey: true) } }
+            if stray.counted { learner?.changeMemory { $0.unrecordSpaceAfterSpace(keepingKey: true) } }
             typing.letters = [stray.tap] + typing.letters
             final = joined
             typedText = joined
@@ -412,7 +412,7 @@ extension TypingEngine {
         write(revised + " " + following, replacing: original.count + trailing, in: document)
         first.text = revised
         first.end = text.owned - trailing
-        history.count(first, in: corrector)
+        history.count(first, in: learner)
         pending?.word = revised
         revert = Revert(
             original: original, replacement: revised, following: following, typedFollowing: revert?.original)
@@ -453,7 +453,7 @@ extension TypingEngine {
         history.count(
             EditHistory.Word(
                 text: word, end: text.owned - trailing, previous: context.previous,
-                earlier: context.earlier, app: corrector.app, apostrophe: apostrophe), in: corrector)
+                earlier: context.earlier, app: corrector.app, apostrophe: apostrophe), in: learner)
     }
 
     private mutating func settle(
@@ -514,7 +514,7 @@ extension TypingEngine {
         let period = settings.periodShortcut && traits.smartPunctuation && Self.endsSentenceable(text)
         revert = Revert(original: pending.typed + (period ? "." : " "), replacement: word, trailing: " ")
         count(word, after: context, trailing: 1)
-        corrector.changeMemory { $0.unrecordSpaceAfterSpace(keepingKey: false) }
+        learner?.changeMemory { $0.unrecordSpaceAfterSpace(keepingKey: false) }
         tally.corrected += 1
         self.pending = PendingWord(
             word: word, typed: word, taps: pending.taps + [end], retyped: pending.retyped, ending: space)
@@ -527,7 +527,7 @@ extension TypingEngine {
     }
 
     mutating func learnPending() {
-        if let pending { corrector?.learn(pending.samples) }
+        if let pending { learner?.learn(pending.samples) }
         pending = nil
     }
 
@@ -617,6 +617,8 @@ extension TypingEngine {
         }
     }
 }
+
+final class SuggestionRevision: Sendable {}
 
 /// A copy of the engine with a corrector of its own: nothing else references it, so it may rank on any thread.
 public struct SuggestionJob: @unchecked Sendable {

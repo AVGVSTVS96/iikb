@@ -31,7 +31,7 @@ public final class Corrector {
     private var ownWords: Lexicon?
     private var rankings: [Ranking: [Candidate]] = [:]
     private var keyShares: [String: [Double]] = [:]
-    private var generation = 0
+    private var generation = SuggestionRevision()
     /// The network's last reading: the tokens before the text, the one it began reading at, and what it read.
     private var reading: (tokens: [Int], start: Int, state: Network.State, next: Network.Next)?
     private var unknown: Double?
@@ -65,6 +65,7 @@ public final class Corrector {
         copy.letterKeys = letterKeys
         copy.replacements = replacements
         copy.names = names
+        copy.version = version
         copy.memory = memory
         copy.app = app
         copy.grid = grid
@@ -77,14 +78,20 @@ public final class Corrector {
     }
 
     /// Keeps what a snapshot ranked, if this corrector's words, touches and grid haven't changed since.
-    func adopt(_ snapshot: Corrector) {
+    func adopt(_ snapshot: Corrector) -> Bool {
+        guard snapshot.generation === generation, snapshot.version == version else { return false }
         reading = snapshot.reading ?? reading
         unknown = unknown ?? snapshot.unknown
-        guard snapshot.generation == generation else { return }
         rankings.merge(snapshot.rankings) { mine, _ in mine }
         keyShares.merge(snapshot.keyShares) { mine, _ in mine }
         if novel == nil { novel = snapshot.novel }
         if ownWords == nil { ownWords = snapshot.ownWords }
+        return true
+    }
+
+    func forgetContext() {
+        reading = nil
+        forgetRankings()
     }
 
     /// Counts a word you kept, after the one before it.
@@ -158,7 +165,7 @@ public final class Corrector {
     private func forgetRankings() {
         rankings = [:]
         keyShares = [:]
-        generation += 1
+        generation = SuggestionRevision()
     }
 
     public func setReplacements(_ pairs: [(shortcut: String, phrase: String)]) {

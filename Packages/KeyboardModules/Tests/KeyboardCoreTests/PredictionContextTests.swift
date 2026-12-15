@@ -21,6 +21,57 @@ struct PredictionContextTests {
         return Array(engine.suggestions.prefix(engine.emojiSuggestions.isEmpty ? 3 : 2))
     }
 
+    @Test func oldLanguageCannotSupplyTheNextRanking() throws {
+        let document = TestDocument("hel")
+        var engine = TypingEngine()
+        engine.defersSuggestions = true
+        engine.corrector = Corrector(
+            source: Lexicon(counts: [
+                (word: "hello", count: 900.0), (word: "help", count: 90.0), (word: "held", count: 10.0),
+            ]))
+        engine.documentChanged(document)
+        var old = try #require(engine.suggestionJob())
+        engine.corrector = Corrector(
+            source: Lexicon(counts: [
+                (word: "helmet", count: 810.0), (word: "helicopter", count: 90.0), (word: "health", count: 10.0),
+            ]))
+        engine.suggestionsChanged()
+        old.run()
+        engine.finish(old)
+        #expect(engine.suggestionsAreStale)
+        let current = try rank(&engine)
+        #expect(current.map(\.text) == ["hel", "helmet", "helicopter"])
+    }
+
+    @Test func jobCannotFollowTheSamePrefixToAnotherKeyboard() throws {
+        let document = TestDocument("hel")
+        var first = keyboard(in: document)
+        var second = keyboard(in: TestDocument("hel"))
+        var old = try #require(first.suggestionJob())
+        old.run()
+        second.finish(old)
+        #expect(second.suggestionsAreStale)
+        first.finish(old)
+        #expect(!first.suggestionsAreStale)
+        #expect(try rank(&second) == first.suggestions)
+    }
+
+    @Test func pendingRankCannotOutliveSessionOrMemory() throws {
+        for end in [true, false] {
+            var engine = keyboard(in: TestDocument("hel"))
+            var old = try #require(engine.suggestionJob())
+            if end {
+                engine.endSession()
+            } else {
+                engine.corrector?.changeMemory { $0.keep("hello") }
+            }
+            old.run()
+            engine.finish(old)
+            #expect(engine.suggestionsAreStale)
+            #expect(engine.suggestions.isEmpty)
+        }
+    }
+
     @Test(arguments: [
         ("the train was delayed so i will be ", " for the meeting"),
         ("my phone is about to run out of ", " again"),
