@@ -193,7 +193,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         val seen = settings.preferences.getLong(SEEN_CLIP, 0)
         if (time <= seen) return
         settings.preferences.edit().putLong(SEEN_CLIP, time).apply()
-        if (incognito || description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return
+        if (host.isPrivate || description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return
         clips.keep(clip, time / 1000.0)
     }
 
@@ -227,6 +227,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
     private val emojiFile get() = File(filesDir, "emoji-history.json")
 
     private fun save() {
+        if (host.isPrivate) return
         Native.memory(handle)?.let { write(memoryFile, it) }
         Native.emojiHistory(handle)?.let { write(emojiFile, it) }
     }
@@ -274,10 +275,21 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         return root
     }
 
+    private var host = EditorTraits()
+
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        if (!restarting) {
+            Native.leaveField(handle)
+            fieldId = null
+        }
+        host = host.start(info.inputType, info.imeOptions, restarting)
+        traits()
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!restarting) {
-            leave()
             fieldCount++
             fieldId = UUID.randomUUID().toString()
             learnLexicon()
@@ -286,7 +298,6 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         app?.let { ranking.execute { AppNames.learn(this, it) } }
         chats.reload()
         Native.changeApp(handle, app?.encodeToByteArray())
-        traits(info)
         place()
         showDictation()
         field.forget()
@@ -305,15 +316,9 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         overlay?.held = null
         Native.panel(handle, null)
         Native.endSession(handle)
-        if (!incognito) save()
+        save()
         TypingStats.append(Native.takeTyping(typing))
         super.onFinishInputView(finishingInput)
-    }
-
-    /** Leaves the field; what an incognito field taught is dropped by reading back what was kept before it. */
-    private fun leave() {
-        Native.leaveField(handle)
-        if (incognito) memoryFile.takeIf { it.exists() }?.readBytes()?.let { Native.restoreMemory(handle, it) }
     }
 
     override fun onUpdateSelection(
@@ -323,7 +328,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         field.forget()
         if (Native.documentChanged(handle)) {
             tellSources(byKeyboard = false)
-            if (!incognito) save()
+            save()
         }
         render()
     }
@@ -359,55 +364,12 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         render()
     }
 
-    /** The field's keyboard, return key and capitals, as `InputTraits(_ proxy:)` reads them on iOS. */
-    private fun traits(info: EditorInfo) {
-        val type = info.inputType
-        val variation = type and InputType.TYPE_MASK_VARIATION
-        val text = type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT
-        val kind = when {
-            type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER ->
-                if (type and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0) "decimal" else "number"
-            type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_PHONE -> "number"
-            text && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) -> "email"
-            text && variation == InputType.TYPE_TEXT_VARIATION_URI -> "url"
-            else -> "text"
-        }
-        val password = text && variation in setOf(
-            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-        )
-        val content = when {
-            type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_PHONE -> "telephoneNumber"
-            kind == "email" -> "emailAddress"
-            kind == "url" -> "url"
-            else -> "other"
-        }
-        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
-        val noEnterAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
-        val returnKind = if (noEnterAction) "default" else when (action) {
-            EditorInfo.IME_ACTION_GO -> "go"
-            EditorInfo.IME_ACTION_SEARCH -> "search"
-            EditorInfo.IME_ACTION_SEND -> "send"
-            EditorInfo.IME_ACTION_DONE -> "done"
-            EditorInfo.IME_ACTION_NEXT -> "next"
-            else -> "default"
-        }
-        val capitals = when {
-            !text -> "none"
-            type and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> "allCharacters"
-            type and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> "words"
-            type and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> "sentences"
-            else -> "none"
-        }
-        val corrects = text && !password && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
-            kind == "text" && variation != InputType.TYPE_TEXT_VARIATION_FILTER
+    private fun traits() {
+        val traits = if (chatOpen) host.chat() else host
         Native.traits(
-            handle, "$kind $content $returnKind $capitals".encodeToByteArray(), smartPunctuation = !password,
-            requiresText = false, autocorrection = corrects,
+            handle, traits.names.encodeToByteArray(), traits.smartPunctuation, requiresText = false,
+            autocorrection = traits.autocorrection, isPrivate = traits.isPrivate,
         )
-        incognito = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0 || password
-        if (incognito) save()
     }
 
     /** The hours typed since the keyboard last closed, as counts, for Stats (`TypingStats`). */
@@ -421,9 +383,6 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         )
     }
 
-    /** A field that asks for no learning (an incognito tab) or holds a password: what's typed there isn't kept. */
-    private var incognito = false
-
     /**
      * What a source sees: the field's text as the keyboard knows it, outside password fields and the ones that ask for
      * no learning (an incognito tab), and never a chat's line or the stand-in Android starts a keyboard on when no field
@@ -432,11 +391,11 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
     private fun tellSources(byKeyboard: Boolean) {
         val info = currentInputEditorInfo ?: return
         val field = fieldId ?: return
-        if (incognito || chatOpen || info.inputType == InputType.TYPE_NULL || currentInputConnection == null) return
+        if (host.isPrivate || chatOpen || info.inputType == InputType.TYPE_NULL || currentInputConnection == null) return
         sources.observe(field, app, byKeyboard)
     }
 
-    private val hint get() = fieldId?.takeUnless { incognito || chatOpen }?.let { sources.hint(it, app) }
+    private val hint get() = fieldId?.takeUnless { host.isPrivate || chatOpen }?.let { sources.hint(it, app) }
 
     /**
      * Android's personal dictionary, which a keyboard reads as iOS's reads Text Replacements: each word with a shortcut
@@ -572,12 +531,12 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         menuOpen = false
         keysUp = false
         Native.panel(handle, null)
-        Native.traits(handle, "text other default sentences".encodeToByteArray(), true, requiresText = false, autocorrection = true)
         chats.reload()
         val target = key ?: chats.list.firstOrNull { it.service in chats.services }?.key
         chats.start(target)
-        openLine(text ?: target?.let(drafts::remove))
         chatOpen = true
+        traits()
+        openLine(text ?: target?.let(drafts::remove))
         render()
     }
 
@@ -616,7 +575,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         Native.lineClose(handle)
         chatOpen = false
         keysUp = false
-        currentInputEditorInfo?.let(::traits)
+        traits()
     }
 
     private val line get() = Native.lineState(handle)?.let { Json.decodeFromString<Overlay.Line>(it.decodeToString()) }

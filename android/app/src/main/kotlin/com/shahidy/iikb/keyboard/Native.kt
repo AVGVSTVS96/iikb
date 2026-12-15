@@ -21,7 +21,7 @@ object Native {
 
     @JvmStatic external fun configure(handle: Long, settings: ByteArray)
     @JvmStatic external fun traits(
-        handle: Long, names: ByteArray, smartPunctuation: Boolean, requiresText: Boolean, autocorrection: Boolean,
+        handle: Long, names: ByteArray, smartPunctuation: Boolean, requiresText: Boolean, autocorrection: Boolean, isPrivate: Boolean,
     )
 
     @JvmStatic external fun frame(handle: Long): ByteArray
