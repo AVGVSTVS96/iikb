@@ -39,11 +39,22 @@ extension KeyboardSettings {
         panel.owner.map(extensions.contains) ?? true
     }
 
-    public var enabledActions: [Panel] { actions.filter(isEnabled) }
+    public var enabledActions: [Panel] { actions.filter { Panel.tools.contains($0) && isEnabled($0) } }
 
     /// Whether the bar holds your actions at its left: where they're put there, or with Predictive Text off, in the
     /// suggestions' room.
     public var showsActions: Bool {
         actionsInBar || !predictiveText
+    }
+}
+
+extension KeyboardGeometry {
+    public var hasRoomForTools: Bool { width >= 375 }
+
+    public func barTools(_ settings: KeyboardSettings, inDocument: Bool = false) -> [Panel] {
+        guard hasRoomForTools else { return [] }
+        let emoji: [Panel] = settings.emojiKey && context.device != .phone ? [.emoji] : []
+        guard settings.showsActions, !inDocument else { return emoji }
+        return (emoji + settings.enabledActions).uniqued
     }
 }

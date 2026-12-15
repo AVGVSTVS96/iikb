@@ -108,6 +108,44 @@ struct KeyboardControllerTests {
         #expect(keyboard.panelInKeysPlace)
     }
 
+    @Test func disablingClipboardClosesItsPanelAndRejectsStaleActions() throws {
+        let previous = SettingsStore.load()
+        defer { SettingsStore.save(previous) }
+        var settings = KeyboardSettings.initial
+        settings.actionsInBar = true
+        settings.actions = [.clipboard, .gif]
+        SettingsStore.save(settings)
+        let keyboard = try Keyboard()
+        func shows(_ panel: Panel) -> Bool {
+            keyboard.bar.subviews.contains { $0.accessibilityIdentifier == "iikb.tool.\(panel)" }
+        }
+        #expect(shows(.clipboard))
+        #expect(shows(.gif) == (Klipy.shared != nil))
+        keyboard.bar.onTool(.clipboard)
+        #expect(keyboard.panelInKeysPlace)
+
+        settings.extensions.subtract([.clipboard, .gifs])
+        SettingsStore.save(settings)
+        keyboard.settingsChanged()
+        #expect(keyboard.panel.isHidden && !keyboard.keys.isHidden)
+        #expect(!shows(.clipboard) && !shows(.gif))
+        keyboard.bar.onTool(.clipboard)
+        #expect(keyboard.panel.isHidden)
+        keyboard.bar.onMore()
+        #expect(Keyboard.find(ClipboardPanel.self, in: keyboard.menu) == nil)
+        #expect(Keyboard.find(GifPanel.self, in: keyboard.menu) == nil)
+        keyboard.menu.onOpen(.clipboard)
+        #expect(!keyboard.menu.isHidden && keyboard.panel.isHidden)
+
+        settings.extensions.insert(.clipboard)
+        SettingsStore.save(settings)
+        keyboard.settingsChanged()
+        #expect(shows(.clipboard))
+        #expect(!keyboard.menu.isHidden && Keyboard.find(ClipboardPanel.self, in: keyboard.menu) != nil)
+        keyboard.menu.onOpen(.clipboard)
+        #expect(keyboard.panelInKeysPlace)
+    }
+
     @Test func snippetsAndQuicklinksShareTheMenuAndFillWithoutFullAccess() throws {
         let previous = SettingsStore.load()
         let snippets = SnippetStore.snippets()

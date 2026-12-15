@@ -77,7 +77,8 @@ open class FullKeyboardViewController: UIInputViewController {
     }
 
     private func content(for panel: Panel) -> PanelContent? {
-        switch panel {
+        guard engine.settings.isEnabled(panel) else { return nil }
+        return switch panel {
         case .emoji: emojiPanel
         case .gif: gifPanel
         case .clipboard: clipboardPanel
@@ -218,10 +219,7 @@ open class FullKeyboardViewController: UIInputViewController {
             menuView.bottomAnchor.constraint(equalTo: keyboardView.bottomAnchor),
         ])
         menuView.isHidden = true
-        menuView.onOpen = { [unowned self] in
-            menuOpen = false
-            open($0)
-        }
+        menuView.onOpen = { [unowned self] in open($0) }
         menuView.onSettings = { [unowned self] in
             feedback(.other)
             menuOpen = false
@@ -425,10 +423,6 @@ open class FullKeyboardViewController: UIInputViewController {
                 engine.update(hostField.traits)
                 input?.destinationChanged()
             }
-            if engine.panel?.owner == id {
-                closePanels(in: document)
-                keysUp = false
-            }
             ext.keyboard(.disabled)
         }
         extensions = enabled.map { registration in
@@ -439,6 +433,10 @@ open class FullKeyboardViewController: UIInputViewController {
                 self?.keyMic.hear(level)
             }
             return (registration.id, ext)
+        }
+        if let panel = engine.panel, content(for: panel) == nil {
+            closePanels(in: document)
+            keysUp = false
         }
         guard let field else { return }
         for (id, ext) in extensions where !previous.contains(where: { $0.id == id }) {
@@ -764,7 +762,7 @@ open class FullKeyboardViewController: UIInputViewController {
         keyboardView.update(
             layout: layout, signature: context.signature, metrics: metrics, faces: engine.faces(on: device),
             theme: theme)
-        renderToolbar(metrics, context: context)
+        renderToolbar(metrics, keys: keys)
         renderMenu(context, metrics: metrics)
         renderSuggestions()
 
@@ -775,7 +773,8 @@ open class FullKeyboardViewController: UIInputViewController {
     }
 
     /// The bar, or the open panel in its place, across the keys block.
-    private func renderToolbar(_ metrics: KeyboardMetrics, context: LayoutContext) {
+    private func renderToolbar(_ metrics: KeyboardMetrics, keys: KeyboardGeometry) {
+        let context = keys.context
         let width = view.bounds.width
         let block = (
             minX: CGFloat(metrics.margin.leading + metrics.sideInset),
@@ -785,9 +784,7 @@ open class FullKeyboardViewController: UIInputViewController {
             toolbar = metrics.toolbar
             view.setNeedsLayout()
         }
-        // 375 is the narrowest iPhone; only the iPad's floating keyboard is narrower.
-        let narrow = width < 375
-        let tools = narrow ? [] : barTools(context)
+        let tools = keys.barTools(engine.settings, inDocument: documentPanel != nil).filter { content(for: $0) != nil }
         let panel: PanelContent? = documentPanel ?? engine.panel.flatMap { content(for: $0) }
         let inPlace = panelInKeysPlace
         panelView.focuses = hasFullAccess
@@ -814,7 +811,7 @@ open class FullKeyboardViewController: UIInputViewController {
         hasMore = context.showsMoreButton
         let leading = hasMore || documentPanel != nil
         suggestionBar.update(more: (documentPanel == nil || !keysUp) && leading, on: menuShown || inPlace)
-        suggestionBar.update(offered: updateOffered && !narrow)
+        suggestionBar.update(offered: updateOffered && keys.hasRoomForTools)
         suggestionBar.update(edits: menuShown && panel == nil ? edits : nil, theme: theme)
         suggestionBar.update(paste: menuShown ? nil : engine.pasteOffer, theme: theme)
         placeMic()
@@ -839,16 +836,6 @@ open class FullKeyboardViewController: UIInputViewController {
         let showsInput = input != nil && engine.settings.dictationButton
         suggestionBar.micInBar = showsInput && !(keyed && keysShown)
         keyMic.isHidden = !(keyed && showsInput)
-    }
-
-    /// The bar's tools: on iPad the emoji's, where the emoji key is on, then your actions where the bar shows them
-    /// (`KeyboardSettings.showsActions`), outside a chat, whose tabs take that room.
-    private func barTools(_ context: LayoutContext) -> [Panel] {
-        let emoji: [Panel] = engine.settings.emojiKey && context.device != .phone ? [.emoji] : []
-        let actions =
-            engine.settings.showsActions && documentPanel == nil
-            ? engine.settings.actions.filter { !emoji.contains($0) } : []
-        return (emoji + actions).filter { content(for: $0) != nil }
     }
 
     /// Whether the open panel's Back returns to the menu: not for one opened from a key, nor from the bar without a
@@ -980,12 +967,12 @@ open class FullKeyboardViewController: UIInputViewController {
     /// returns to the menu, or with `backToMenu` off, as from a key, to the letters.
     private func show(_ panel: Panel, backToMenu: Bool) {
         guard let content = content(for: panel), documentPanel == nil else { return }
+        menuOpen = false
         keysUp = false
         self.backToMenu = backToMenu
         guard let panel = content as? DocumentPanel, let document = panel.document else {
             return handle(.panel(panel))
         }
-        menuOpen = false
         closePanels(in: hostDocument)
         leaveField()
         documentPanel = panel
