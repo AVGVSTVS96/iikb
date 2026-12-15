@@ -50,6 +50,11 @@ uitest() {
       > "${log%.log}.sim.log" 2>&1 || true
   }
   summary "$log"
+  case $part in
+    package) scripts/test-results "$log" >/dev/null ;;
+    extension) scripts/test-results "$log" "${extension[@]}" ;;
+    update) scripts/test-results "$log" UpdateTests ;;
+  esac || failed=1
 }
 
 # The UI tests that run here; the others are tools their scripts run (scripts/AGENTS.md).

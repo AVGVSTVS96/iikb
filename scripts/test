@@ -9,7 +9,7 @@ ID=$(../../scripts/sim ensure "iPhone Duo" iPhone-Duo)
 read -r -a targets <<< "${ONLY:--only-testing:KeyboardUITests}"
 if ! xcodebuild test -collect-test-diagnostics never -scheme KeyboardModules-Package -destination "id=$ID" -derivedDataPath ../../build/tests \
   "${targets[@]}" -skip-testing:KeyboardUITests/Evaluation > "$log" 2>&1 ||
-  ! grep -E 'Test run with [1-9][0-9]* tests?( in [0-9]+ suites?)? passed' "$log"; then
+  ! ../../scripts/test-results "$log"; then
   grep -E 'error:|✘|Test run with' "$log" >&2 || true
   tail -40 "$log" >&2
   exit 1
