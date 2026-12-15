@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+. ../scripts/cpu-share
+include=${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}/include
+exec swift test -Xcc "-I$include" -Xcc "-I$include/linux" -Xcc -DJNINativeInterface_=JNINativeInterface "$@"

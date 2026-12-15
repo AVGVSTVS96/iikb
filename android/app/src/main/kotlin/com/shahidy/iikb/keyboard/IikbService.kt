@@ -72,8 +72,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
     private lateinit var seen: ChatSeen
     /** A chat is open, its message line in the app's field's place, which the keys type into (`Native.lineOpen`). */
     private var chatOpen = false
-    /** What you'd begun in each chat you switched away from, by chat id. */
-    private val drafts = mutableMapOf<String, String>()
+    private val drafts = mutableMapOf<Chats.Key, String>()
     /** The photos attached to the open chat's next message, and the grid they're picked in. */
     private lateinit var photos: ChatPhotos
     /** The photo grid is up in the keys' place, the chat over it as with the keys up. */
@@ -82,7 +81,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
     private var keptChat: KeptChat? = null
 
     private class KeptChat(
-        val app: String?, val field: Int, val chat: String?, val text: String, val keysUp: Boolean, val picking: Boolean,
+        val app: String?, val field: Int, val chat: Chats.Key?, val text: String, val keysUp: Boolean, val picking: Boolean,
     )
     /** The menu's Chats shelf is following the chats' list. */
     private var listing = false
@@ -566,28 +565,35 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
 
     /**
      * A chat opens with its message line in place of the app's field, which the keys type into as into a message box,
-     * return starting a new line and the box's send sending; `id` the chat, or the first.
+     * return starting a new line and the box's send sending.
      */
-    private fun startChat(id: String?) {
+    private fun startChat(key: Chats.Key?, text: String? = null) {
         if (chatOpen) return
         menuOpen = false
         keysUp = false
         Native.panel(handle, null)
-        Native.leaveField(handle)
         Native.traits(handle, "text other default sentences".encodeToByteArray(), true, requiresText = false, autocorrection = true)
-        Native.lineOpen(handle, null)
-        chatOpen = true
         chats.reload()
-        chats.start(id)
+        val target = key ?: chats.list.firstOrNull { it.service in chats.services }?.key
+        chats.start(target)
+        openLine(text ?: target?.let(drafts::remove))
+        chatOpen = true
         render()
+    }
+
+    private fun openLine(text: String?) {
+        fieldCount++
+        Native.lineOpen(handle, text?.encodeToByteArray())
     }
 
     /** Another chat from its pill: the line you'd begun goes with the chat you left, and this chat's comes back. */
     private fun switchChat(chat: Chats.Chat) {
-        if (!chatOpen || chat == chats.open) return
-        val begun = line?.text.orEmpty()
-        chats.open?.let { open -> if (begun.isEmpty()) drafts.remove(open.id) else drafts[open.id] = begun }
-        Native.lineRestore(handle, (drafts.remove(chat.id) ?: "").encodeToByteArray())
+        if (!chatOpen || chat.key == chats.open?.key) return
+        if (chat.key != chats.target) {
+            val begun = line?.text.orEmpty()
+            chats.target?.let { if (begun.isEmpty()) drafts.remove(it) else drafts[it] = begun }
+            openLine(drafts.remove(chat.key))
+        }
         chats.pick(chat)
         render()
     }
@@ -597,8 +603,6 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         if (!chatOpen) return
         photos.clear()
         leaveChat()
-        field.forget()
-        Native.documentChanged(handle)
         render()
     }
 
@@ -607,7 +611,8 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         photos.dropGrid()
         picking = false
         chats.stop()
-        Native.leaveField(handle)
+        fieldCount++
+        field.forget()
         Native.lineClose(handle)
         chatOpen = false
         keysUp = false
@@ -616,17 +621,13 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
 
     private val line get() = Native.lineState(handle)?.let { Json.decodeFromString<Overlay.Line>(it.decodeToString()) }
 
-    /**
-     * `text` and the photos attached go to the open chat, which keeps them until its extension has them, and with photos
-     * the chat comes back down to read. With no chat open to keep them, the text comes back to the box.
-     */
-    private fun deliver(text: String) {
+    override fun send() {
+        val chat = chats.open ?: return
+        val text = Native.lineTake(handle)?.decodeToString()?.trim() ?: return
+        feedback(Feedback.Kind.SEPARATOR)
         val attached = photos.attached
         if (text.isEmpty() && attached.isEmpty()) return
-        if (!chats.send(text, attached)) {
-            if (text.isNotEmpty() && line?.text.isNullOrEmpty()) Native.lineRestore(handle, text.encodeToByteArray())
-            return render()
-        }
+        chats.send(chat, text, attached)
         photos.clear()
         if (attached.isNotEmpty()) {
             keysUp = false
@@ -638,7 +639,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
     /** The open chat as the keyboard goes away, so it can open again as it was. */
     private fun keepChat() {
         keptChat = if (chatOpen) {
-            KeptChat(app, currentInputEditorInfo?.fieldId ?: 0, chats.open?.id, line?.text.orEmpty(), keysUp && !picking, picking)
+            KeptChat(app, currentInputEditorInfo?.fieldId ?: 0, chats.target, line?.text.orEmpty(), keysUp && !picking, picking)
         } else null
     }
 
@@ -650,8 +651,7 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         val kept = keptChat ?: return
         keptChat = null
         if (kept.app != info.packageName || kept.field != info.fieldId) return photos.clear()
-        startChat(kept.chat)
-        Native.lineRestore(handle, kept.text.encodeToByteArray())
+        startChat(kept.chat, kept.text)
         keysUp = kept.keysUp
         if (kept.picking) {
             photos.show()
@@ -1004,22 +1004,15 @@ class IikbService : InputMethodService(), KeyboardView.Actions, Overlay.Actions,
         switchChat(chat)
     }
 
-    override fun openChat(id: String) {
+    override fun openChat(key: Chats.Key?) {
         feedback(Feedback.Kind.OTHER)
-        startChat(id.ifEmpty { null })
+        startChat(key)
     }
 
     override fun browse() {
         keysUp = false
         picking = false
         render()
-    }
-
-    /** The box's send: the word being typed is finished, and all of the box goes with the photos, or the photos alone. */
-    override fun send() {
-        val text = Native.lineTake(handle)?.decodeToString() ?: return
-        feedback(Feedback.Kind.SEPARATOR)
-        deliver(text.trim())
     }
 
     override fun closePanel() {

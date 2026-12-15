@@ -92,7 +92,6 @@ object Native {
     @JvmStatic external fun lineClose(handle: Long)
     @JvmStatic external fun lineState(handle: Long): ByteArray?
     @JvmStatic external fun lineTake(handle: Long): ByteArray?
-    @JvmStatic external fun lineRestore(handle: Long, text: ByteArray?)
 
     // Stats (Stats.swift)
     @JvmStatic external fun typingLog(): Long
