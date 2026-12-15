@@ -10,7 +10,7 @@ Use GitHub’s Macs for simulator CI, never Bassim’s. `scripts/ci '<command>'`
 | --- | --- |
 | Appearance | `scripts/ci 'scripts/stage menu'` returns light and dark images and outlines under `shots/raw/stage/`. |
 | UIKit behavior | `scripts/ci scripts/test`. Use the installed extension for held keys, real swipes and host behavior. See [verify](../.claude/skills/verify/SKILL.md). |
-| Geometry | `scripts/ci 'scripts/sim duo v1'` or replace `duo` with `all`. Run `uv run --with pillow --with numpy --with scipy scripts/shotdiff.py v1`. Confirm it compared matching images. Zero comparisons can look perfect. |
+| Geometry | `scripts/ci 'scripts/sim duo v1'` or replace `duo` with `all`. Run `uv run --with pillow --with numpy --with scipy scripts/shotdiff.py v1`. |
 
 Expo bills by the minute. Check upload availability before starting. `scripts/expo shots` stops its simulator. End a manual session with `scripts/expo stop`.
 
