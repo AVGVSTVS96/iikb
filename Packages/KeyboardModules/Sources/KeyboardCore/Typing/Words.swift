@@ -61,10 +61,12 @@ enum Words {
 
     static func previous(before word: Substring, in text: String) -> String? {
         let head = text[..<word.startIndex]
-        guard let last = head.last, last == " " else { return head.isEmpty ? "" : nil }
+        guard let last = head.last, !last.isNewline else { return "" }
+        guard last == " " else { return nil }
         let trimmed = head.dropLast { $0 == " " }
-        guard let character = trimmed.last else { return "" }
-        if TypingEngine.sentenceEnders.contains(character) || character.isNewline { return "" }
+        guard let character = trimmed.last, !character.isNewline else { return "" }
+        let ended = trimmed.dropLast(while: TypingEngine.closers.contains).last
+        if let ended, TypingEngine.sentenceEnders.contains(ended) { return "" }
         let previous = current(in: String(trimmed))
         return previous.isEmpty ? nil : plain(previous.lowercased())
     }

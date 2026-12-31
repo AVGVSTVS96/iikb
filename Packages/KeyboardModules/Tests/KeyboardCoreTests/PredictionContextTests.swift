@@ -92,6 +92,32 @@ struct PredictionContextTests {
         #expect(document.textAfterInput == String(after.dropFirst()))
     }
 
+    @Test(arguments: [
+        "see you at the\n", "see you at the\r\n", "see you at the\u{2028}", "see you at the\n  ",
+        "(see you at the station.) ", "“see you at the station!” ", "\"see you at the station?\" ",
+    ])
+    func whatOpensYourSentencesIsOfferedWhereverOneStarts(before: String) {
+        #expect(Words.context(before: Words.current(in: before), in: before) == ("", nil))
+        func bar(_ text: String) -> [String] {
+            var engine = TypingEngine()
+            engine.corrector = Corrector(source: testLexicon)
+            for _ in 0..<5 { engine.corrector?.record("home", after: "") }
+            engine.documentChanged(TestDocument(text))
+            return engine.suggestions.map { $0.text.lowercased() }
+        }
+        let start = bar("")
+        #expect(start.first == "home")
+        #expect(bar(before) == start)
+        let next = before + "thanks "
+        #expect(Words.context(before: Words.current(in: next), in: next) == ("thanks", ""))
+    }
+
+    @Test func otherClosersAndSeparatorsStillHideTheWordBefore() {
+        for text in ["(the station) ", "the station, ", "the station.)", "the station/", "the station\t"] {
+            #expect(Words.previous(before: Words.current(in: text), in: text) == nil, "\(text)")
+        }
+    }
+
     @Test func replacingTheBeginningWhileRankingKeepsTheNewContext() throws {
         let document = TestDocument("i'm trying to cook dinner can you send me the ")
         var engine = keyboard(in: document)
