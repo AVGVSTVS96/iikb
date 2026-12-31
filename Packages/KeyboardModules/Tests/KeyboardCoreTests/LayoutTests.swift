@@ -375,6 +375,13 @@ struct LayoutTests {
         #expect(numbers.height(rows: 5, shortRows: 1) == open.height(rows: 5, shortRows: 1) + 50)
     }
 
+    @Test func keysKeepTheirSizeInAViewAsTallAsTheScreen() {
+        for (width, height) in [(820.0, 1180.0), (1180.0, 820.0)] {
+            let pad = KeyboardMetrics.for(.pad, width: width, height: height)
+            #expect(pad.filling(height - pad.toolbar.height, rows: 4, shortRows: 0) == pad)
+        }
+    }
+
     /// docs/design.md, "Per device": Apple's keys and letters on each of the Duo's screens, measured in the iOS 27.1
     /// simulator: (key height, row gap, key gap, side inset, letter size). Open, the keys take over Apple's margins and
     /// gaps, in the same height, as Bassim asked.
