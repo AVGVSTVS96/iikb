@@ -186,6 +186,7 @@ public struct TypingEngine {
                 if picked, text.before.last == " ", text.owned >= 1 {
                     write("", replacing: 1, in: document)
                     typed += " "
+                    lastSpace = .picked
                 }
             } else if let tap, typed.allSatisfy(Words.isWordCharacter) {
                 recordTap(tap, for: typed.lowercased())

@@ -59,6 +59,22 @@ struct EditingTests {
         #expect(document.text == "Go home. Ok")
     }
 
+    @Test(arguments: ["!!", "?!", "..."])
+    func marksAfterAPickShareItsSpace(marks: String) throws {
+        var engine = engine()
+        let document = TestDocument()
+        engine.documentChanged(document)
+        type("go hom", into: &engine, document)
+        engine.accept(try #require(engine.suggestions.first { $0.text == "home" }), in: document)
+        type(marks, into: &engine, document)
+        #expect(document.text == "Go home" + marks + " ")
+        type(" ", into: &engine, document)
+        #expect(document.text == "Go home" + marks + " ", "a space typed next stands for it, as after the pick")
+        engine.perform(.delete, in: document)
+        type("!", into: &engine, document)
+        #expect(document.text == "Go home" + marks + "!", "a space deleted isn't put back")
+    }
+
     @Test func aSpaceAfterAPickStandsForItsSpaceAndASecondEndsTheSentence() throws {
         var engine = engine()
         let document = TestDocument()
