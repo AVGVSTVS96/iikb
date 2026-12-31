@@ -33,6 +33,18 @@ struct GeometryTests {
         }
     }
 
+    @Test func aKeyboardWithNoWidthYetHasFiniteKeys() {
+        for (device, screen) in Self.phones.map({ (DeviceClass.phone, $0) }) + Self.pads {
+            let geometry = preview(device, on: screen)
+            let grid = KeyGrid(geometry.layout, width: 0, metrics: geometry.metrics.grid)
+            for key in grid.rows.joined() {
+                let frame = key.frame
+                let finite = [frame.x, frame.y, frame.width, frame.height].allSatisfy(\.isFinite)
+                #expect(finite && frame.width >= 0, "\(key.key.action) on \(screen): \(frame)")
+            }
+        }
+    }
+
     @Test func aWindowTheKeyboardWasGivenWins() {
         let context = LayoutContext(device: .phone, layer: .letters)
         #expect(
