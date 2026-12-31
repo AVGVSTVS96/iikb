@@ -65,9 +65,13 @@ public struct KeyboardMetrics: Hashable, Sendable {
     /// The keys in `room`, where iOS gives the keyboard more height than it asks for (the open Duo in portrait,
     /// slightly folded, gives Apple's keyboard and iikb the same taller height): each row takes its share of the extra,
     /// as Apple's do, and the gaps and insets stay as they are.
+    ///
+    /// WARNING: An iPad can lay the keyboard out in a view as tall as the screen and show only the height it asked for,
+    /// which left one stretched row in sight. More than half the keys' own height is no room for them.
     public func filling(_ room: Double, rows: Int, shortRows: Int) -> KeyboardMetrics {
-        let extra = room - height(rows: rows, shortRows: shortRows)
-        guard extra > 0, rows > 0 else { return self }
+        let asked = height(rows: rows, shortRows: shortRows)
+        let extra = room - asked
+        guard extra > 0, extra <= asked / 2, rows > 0 else { return self }
         var metrics = self
         metrics.keyHeight += extra / Double(rows)
         metrics.numberRowHeight += extra / Double(rows)
