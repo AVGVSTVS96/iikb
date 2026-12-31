@@ -188,13 +188,15 @@ public final class ClipboardStore {
     ) {
         let mine = saved
         queue.async { [disk] in
-            let (latest, edited) = disk.locked {
-                let loaded = disk.load()
-                if loaded == nil, disk.started { return (mine ?? Saved(), false) }
-                var latest = loaded ?? mine ?? Saved()
-                let edited = edit(&latest, disk)
-                if edited { disk.save(latest) }
-                return (latest, edited)
+            let (latest, edited) = AwakeWork.run("Saving the clipboard history") {
+                disk.locked {
+                    let loaded = disk.load()
+                    if loaded == nil, disk.started { return (mine ?? Saved(), false) }
+                    var latest = loaded ?? mine ?? Saved()
+                    let edited = edit(&latest, disk)
+                    if edited { disk.save(latest) }
+                    return (latest, edited)
+                }
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in
