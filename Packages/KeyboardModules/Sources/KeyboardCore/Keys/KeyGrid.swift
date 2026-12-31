@@ -74,7 +74,7 @@ public struct KeyGrid: Sendable {
         self.signature = signature
         self.width = width
         let available = metrics.available(in: width)
-        let pitch = available / metrics.columns
+        let pitch = max(available, 0) / metrics.columns
         var y = metrics.topInset
         for (index, row) in layout.rows.enumerated() {
             let height =
@@ -82,7 +82,7 @@ public struct KeyGrid: Sendable {
                 - (index == layout.rows.count - 1 ? metrics.bottomRowCut : 0)
             let fixed = row.compactMap(\.width.span).reduce(0, +)
             let fills = row.count { $0.width == .fill }
-            let fillSpan = fills > 0 ? max(available / pitch - fixed, 0) / Double(fills) : 0
+            let fillSpan = fills > 0 ? max(metrics.columns - fixed, 0) / Double(fills) : 0
             var x = metrics.margin.leading + metrics.sideInset - metrics.keyGap / 2
             var keys: [(key: Key, frame: Rect)] = []
             var touching: [Bool] = []
@@ -90,8 +90,8 @@ public struct KeyGrid: Sendable {
             for item in row {
                 let span = (item.width.span ?? fillSpan) * pitch
                 if case .key(let key) = item {
-                    keys.append(
-                        (key, Rect(x: x + metrics.keyGap / 2, y: y, width: span - metrics.keyGap, height: height)))
+                    let width = max(span - metrics.keyGap, 0)
+                    keys.append((key, Rect(x: x + metrics.keyGap / 2, y: y, width: width, height: height)))
                     touching.append(!apart)
                     apart = false
                 } else {
