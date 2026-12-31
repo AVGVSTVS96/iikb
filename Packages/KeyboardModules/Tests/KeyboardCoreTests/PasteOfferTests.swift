@@ -31,6 +31,12 @@ struct PasteOfferTests {
         #expect(engine.pasteOffer == nil)
     }
 
+    @Test func deletingInAnEmptyFieldKeepsTheOffer() {
+        var (engine, document) = engine()
+        engine.perform(.delete, in: document)
+        #expect(engine.pasteOffer == Copied(text: "see you at 6"))
+    }
+
     @Test func pastingTakesTheOffer() {
         var (engine, document) = engine()
         engine.handle(.paste("see you at 6"), in: document)
